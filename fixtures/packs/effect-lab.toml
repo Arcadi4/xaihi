@@ -1,0 +1,68 @@
+schema = 1
+pack_id = "effect-lab"
+fps = 30
+provenance = ["Synthetic timing tests only. No client data."]
+
+[[statuses]]
+id = "boost"
+name = "Boost"
+max_stacks = 2
+stack_policy = "stack"
+duration_frames = 50
+attack_percent = 0.2
+
+[[statuses]]
+id = "long"
+name = "Long boost"
+max_stacks = 2
+stack_policy = "stack"
+duration_frames = 150
+attack_flat = 10.0
+
+[[gear]]
+id = "relay"
+name = "Relay"
+trigger = { source="ally", action="E", status="boost", once_per_cast=true }
+
+[[gear]]
+id = "short_icd"
+name = "Short cooldown"
+trigger = { source="ally", action="E", status="long", cooldown=60 }
+
+[[gear]]
+id = "long_icd"
+name = "Long cooldown"
+trigger = { source="ally", action="E", status="long", cooldown=300 }
+
+[[gear]]
+id = "echo"
+name = "Echo"
+trigger = { source="self", action="E", status="boost" }
+
+[[operators]]
+id = "source"
+name = "Source"
+attack = 50.0
+[[operators.actions]]
+code = "E"
+segments = [{ duration=5, hits=[{at=0,coeff=1.0},{at=2,coeff=1.0}] }]
+
+[[operators]]
+id = "receiver"
+name = "Receiver"
+attack = 100.0
+[[operators.actions]]
+code = "C"
+cost_sp = 5
+segments = [{ duration=151, hits=[{at=99,coeff=1.0},{at=100,coeff=1.0},{at=149,coeff=1.0},{at=150,coeff=1.0}] }]
+
+[[enemies]]
+id="dummy"
+name="Dummy"
+hp=100000.0
+poise=1000.0
+
+[[gear]]
+id = "charge"
+name = "Charge"
+trigger = { source="self", action="E", requires_status="boost", status="long", energy_gain=5.0 }

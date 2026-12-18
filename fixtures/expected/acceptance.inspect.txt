@@ -1,0 +1,39 @@
+xaihi inspect
+pack: synthetic-core
+axis: acceptance.xai
+frames: 0..150
+initial-main: A
+initial-sp: 4
+enemy: E1 dummy (Training Dummy) hp=5000 poise=500
+slots:
+  A alpha (Alpha) initial-energy=0 gears=g_cd [main]
+    M main-only cost-sp=0 cost-energy=0 cooldown=0+0=0 duration=20 segments=2
+      hit +4 coeff=1 poise=5 sp-gain=1 energy-gain=5 statuses=none
+      hit +14 coeff=1 poise=5 sp-gain=1 energy-gain=5 statuses=none
+    C all cost-sp=1 cost-energy=0 cooldown=60-15=45 duration=24 segments=1
+      hit +4 coeff=0.5 poise=3 sp-gain=0 energy-gain=2 statuses=EL x1 enemy
+      hit +10 coeff=0.5 poise=3 sp-gain=0 energy-gain=2 statuses=EL x1 enemy
+      hit +16 coeff=0.5 poise=3 sp-gain=0 energy-gain=2 statuses=EL x1 enemy
+    U all cost-sp=0 cost-energy=999 cooldown=0+0=0 duration=10 segments=1
+      hits: none
+  B beta (Beta) initial-energy=30 gears=-
+    M main-only cost-sp=0 cost-energy=0 cooldown=0+0=0 duration=20 segments=2
+      hit +4 coeff=1 poise=5 sp-gain=1 energy-gain=5 statuses=none
+      hit +14 coeff=1 poise=5 sp-gain=1 energy-gain=5 statuses=none
+    C all cost-sp=1 cost-energy=0 cooldown=60+0=60 duration=18 segments=1
+      hit +4 coeff=0.5 poise=3 sp-gain=0 energy-gain=2 statuses=EL x1 enemy
+      hit +9 coeff=0.5 poise=3 sp-gain=0 energy-gain=2 statuses=EL x1 enemy
+      hit +14 coeff=0.5 poise=3 sp-gain=0 energy-gain=2 statuses=EL x1 enemy
+    E all cost-sp=0 cost-energy=0 cooldown=0+0=0 duration=14 segments=1
+      hits: none
+    U all cost-sp=0 cost-energy=30 cooldown=0+0=0 duration=10 segments=1
+      hits: none
+limitations:
+  - action variants and conditional effects beyond combo windows and gear hit triggers: not modelled
+  - ultimate-gain efficiency/modifiers, special charge rules, and SP regeneration pauses/modifiers: not modelled
+  - cancel windows, dodge offsets, and input buffering: not modelled
+  - enemy attachment/anomaly/reaction rules beyond pack-declared fixed rules: not modelled
+  - cooldown changes after action start: not modelled
+  - non-timeline clock domains: rejected at load
+  - non-main AI basic attacks and level/stat growth: not modelled
+  - equipment effects beyond attack_flat, attack_percent, cooldown deltas and gear hit triggers: not modelled

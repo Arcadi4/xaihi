@@ -1,0 +1,17 @@
+[workspace]
+members = [
+    "crates/xaihi-core",
+    "crates/xaihi-pack",
+    "crates/xaihi-cli",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+clap = { version = "4", features = ["derive"] }

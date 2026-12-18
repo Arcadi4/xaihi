@@ -1,0 +1,7 @@
+/target/
+.dsh/
+
+.cargo-home/
+
+/.aws/
+/.codex/

@@ -1,0 +1,37 @@
+xaihi summary
+pack: perlica-r9
+contract: v0.2-sim
+fps: 30
+frames: 0..720
+random: expected
+sp-max: 300
+sp-regen: 4 per 15 frames
+commands:
+  m1: M A at=0 -> accepted start=0 end=106
+  e1: E A when=ready -> accepted start=106 end=131
+  c1: C A at=150 -> accepted start=150 end=178
+  u1: U A at=300 -> accepted start=300 end=363
+  m2: M A at=400 -> accepted start=400 end=506
+resources:
+  f89 sp 220->235 gain(M) (m1)
+  f130 A.energy 65->75 gain(E) (e1)
+  f150 sp 255->155 cost(C) (c1)
+  f163 A.energy 75->80 gain(C) (c1)
+  f300 A.energy 80->0 cost(U) (u1)
+  f489 sp 243->258 gain(M) (m2)
+cooldowns:
+  f106 A E started base=600 delta=+0 ready=706 (e1)
+  f300 A U started base=300 delta=+0 ready=600 (u1)
+  f600 A U ready (u1)
+  f706 A E ready (e1)
+effects:
+  f89 A E combo-window-until=239 (m1)
+  f489 A E combo-window-until=639 (m2)
+final:
+  sp: 300
+  A energy: 0
+  E1 hp: 93400.66 poise: 930 broken: false
+totals:
+  hits: 17
+  damage: 6599.34
+  poise damage: 70

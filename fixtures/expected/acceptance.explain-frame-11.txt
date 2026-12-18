@@ -1,0 +1,8 @@
+frame 11
+events:
+  [s0013][resolution] hit: c_b C B -> E1 segment=1 damage=50 poise-dmg=3 hp=4800 poise-after=489
+  [s0014][resolution] status: E1 EL stacked 1->2 expires=71 (c_b)
+  [s0015][resolution] reaction: E1 r1 consumed=2 tag=attachment -> RX x1 (c_b)
+  [s0016][resolution] status: E1 EL consumed 2->0 expires=none (c_b)
+  [s0017][resolution] status: E1 RX applied 0->1 expires=71 (c_b)
+  [s0018][resolution] resource: B.energy 32 -> 34 gain(C) (c_b)

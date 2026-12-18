@@ -1,0 +1,18 @@
+# Perlica reference-slice timing preview.
+# Initial resources are scenario inputs; SP cap/regeneration are pack-declared
+# approximations. E is queued after the first M chain; it requires the Final
+# Strike combo window opened by that chain's final hit.
+xaihi 1
+pack perlica-r9
+end 750
+init sp=200 A.energy=65
+main A
+slot A perlica level=90
+enemy E1 dummy level=90
+
+M A at=0 id=m1
+E A when=ready id=e1
+C A at=150 id=c1
+U A at=300 id=u1
+M A at=400 id=m2
+E A when=ready id=e2

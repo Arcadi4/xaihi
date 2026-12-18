@@ -1,0 +1,11 @@
+xaihi 1
+pack effect-lab
+end 180
+init sp=25
+main B
+slot A source level=90
+slot B receiver level=90 gear=relay
+enemy E1 dummy level=90
+
+C B at=0 id=burst
+E A at=100 id=relay

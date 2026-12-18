@@ -1,0 +1,6 @@
+frame 25
+events:
+  [s0037][input] command m_b_before_switch rejected: M B at=25 reason=NOT_MAIN(main=A)
+  [s0038][input] command u_b accepted: U B when=ready
+  [s0039][input] action started: u_b U B segment=1 action-end=35 segment-end=35
+  [s0040][input] resource: B.energy 36 -> 6 cost(U) (u_b)

@@ -1,0 +1,9 @@
+# Synthetic contract fixture, not client data
+pack effect-lab fps 30 expected
+# frame command damage absolute_tolerance
+99 burst 100 0
+100 relay 50 0
+100 burst 120 0
+102 relay 50 0
+149 burst 120 0
+150 burst 100 0

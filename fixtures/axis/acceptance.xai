@@ -1,0 +1,28 @@
+# Synthetic-core acceptance axis for the v0.2 §2.5 v1 core scenario.
+# All numbers come from the toy pack; this is not game data.
+xaihi 1
+pack synthetic-core
+end 150
+init sp=4 B.energy=30
+main A
+slot A alpha level=90 gear=g_cd
+slot B beta level=90
+enemy E1 dummy level=90
+
+# A queue: normal chain, C, C again after cooldown, then an unreachable U.
+M A at=0 id=m_a
+C A when=ready id=c_a1
+C A when=ready id=c_a2
+U A when=ready id=u_a_never
+
+# B queue: C during A's M, a rejected off-field M, U and E during A's C,
+# then the final M waiting for the switch.
+C B at=2 id=c_b
+M B at=25 id=m_b_before_switch
+U B when=ready id=u_b
+E B when=ready id=e_b
+
+# Team-level X. It is declared before B's final M so that the same input
+# phase can make that M legal.
+X B at=55 id=x_b
+M B when=ready id=m_b_after_switch

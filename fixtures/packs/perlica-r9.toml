@@ -1,0 +1,90 @@
+# Reference slice for Perlica (佩丽卡), level 90, skill rank 9, no weapon/gear/potency.
+# Sources and unverified assumptions: docs/data/perlica-r9.md
+# This is a partial reference slice, not verified client data.
+schema = 1
+pack_id = "perlica-r9"
+fps = 30
+team_sp_max = 300
+provenance = [
+  "data: Perlica Lv90, skill rank 9, no weapon/gear/potency; snapshot 2026-12-17; community reference, not client-verified",
+  "stats and skill table: https://warfarin.wiki/cn/operators/perlica (community wiki; cross-checked with GameKee)",
+  "timings and sp/energy fields: https://github.com/muri9/Endaxis/blob/main/public/gamedata.json (community tool; license unconfirmed; 30 FPS rounding inferred)",
+  "SP/energy rules: https://ngabbs.com/read.php?tid=47398185 and https://www.gamekee.com/zmd/700372.html (community guides; approximations)",
+  "assumptions and remaining unknowns: docs/data/perlica-r9.md; raw external data files are not included in this repository",
+]
+
+[team_sp_regen]
+amount = 4
+every_frames = 15
+
+[[operators]]
+id = "perlica"
+name = "佩丽卡"
+rarity = 5
+element = "电磁"
+profession = "术师"
+weapon_type = "施术单元"
+attack = 303.0
+energy_max = 80.0
+
+[[operators.actions]]
+code = "M"
+note = "第4段为 Final Strike（重击）；下落/处决/闪避 offset 未包含"
+cooldown_frames = 0
+segments = [
+  { duration = 16, hits = [
+    { at = 8, coeff = 0.46, poise = 0.0 }
+  ] },
+  { duration = 19, hits = [
+    { at = 9, coeff = 0.54, poise = 0.0 },
+    { at = 12, coeff = 0.54, poise = 0.0 }
+  ] },
+  { duration = 27, hits = [
+    { at = 16, coeff = 0.67, poise = 0.0 },
+    { at = 19, coeff = 0.67, poise = 0.0 },
+    { at = 22, coeff = 0.67, poise = 0.0 }
+  ] },
+  { duration = 44, hits = [
+    { at = 27, coeff = 1.02, poise = 15.0, sp_gain = 15, final_strike = true }
+  ] }
+]
+
+[[operators.actions]]
+code = "C"
+note = "电磁附着等异常效果未建模"
+cooldown_frames = 0
+cost_sp = 100
+segments = [
+  { duration = 28, hits = [
+    { at = 13, coeff = 3.2, poise = 10.0, team_energy_gain = 6.5 }
+  ] }
+]
+
+[[operators.actions]]
+code = "E"
+note = "5 秒连携窗口为社区资料推断；导电未建模"
+trigger = "main_final_strike"
+trigger_window_frames = 150
+cooldown_frames = 600
+segments = [
+  { duration = 25, hits = [
+    { at = 24, coeff = 1.44, poise = 10.0, energy_gain = 10.0 }
+  ] }
+]
+
+[[operators.actions]]
+code = "U"
+note = "天赋/潜能/装备、充能效率和特殊充能规则未建模"
+cooldown_frames = 300
+cost_energy = 80.0
+segments = [
+  { duration = 63, hits = [
+    { at = 58, coeff = 8.0, poise = 20.0 }
+  ] }
+]
+
+[[enemies]]
+id = "dummy"
+name = "训练木桩"
+hp = 100000.0
+poise = 1000.0

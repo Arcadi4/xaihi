@@ -1,0 +1,26 @@
+xaihi rotation analysis
+pack: perlica-r9
+axis: perlica-basic.xai
+fps: 30
+frames: 0..720
+mode: expected (scheduling metrics do not depend on damage RNG)
+commands:
+  accepted=5 rejected=0 never-ready=0 not-reached=0
+combo-windows:
+  A E requires=main-final-strike window=150: opened=2 refreshed=0 consumed=1 expired=1 still-open=0 avg-consume-delay=17 frames
+trigger-chains:
+  M A -> A E: opened=2 used=1 expired=1
+resources:
+  sp: start=200 end=300 min=155 max=300 gained=200 spent=100
+  A.energy: start=65 end=0 min=0 max=80 gained=15 spent=80
+actions:
+  A perlica: started=5 busy=328 idle=392
+issues:
+  - A E: no unfulfilled request (requests=1)
+  - A E: 1 trigger window(s) expired unused (opened=2, consumed=1)
+notes:
+  - opened counts every combo-window opening event; refreshed counts openings while the same action already had an active window
+  - consumed counts requirement actions that started inside a window; expired counts windows that reached their exclusive until frame unused
+  - avg-consume-delay uses the most recent opening/refresh; trigger-chains attribute a window to the source command's action and slot
+  - busy sums action_started durations clamped to the simulated end; idle is end minus busy per slot
+  - this is a metric report, not a scalar difficulty or DPS score

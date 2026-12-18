@@ -1,0 +1,7 @@
+xaihi 1
+pack synthetic-core
+end 10
+main A
+slot A alpha
+enemy E1 dummy
+H A at=0

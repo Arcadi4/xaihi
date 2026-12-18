@@ -1,0 +1,45 @@
+xaihi inspect
+pack: perlica-r9
+axis: perlica-basic.xai
+frames: 0..720
+initial-main: A
+initial-sp: 200
+sp-max: 300
+sp-regen: 4 per 15 frames
+enemy: E1 dummy (训练木桩) hp=100000 poise=1000
+slots:
+  A perlica (佩丽卡) initial-energy=65 energy-max=80 gears=- [main]
+    M main-only cost-sp=0 cost-energy=0 cooldown=0+0=0 duration=106 segments=4
+      note: 第4段为 Final Strike（重击）；下落/处决/闪避 offset 未包含
+      hit +8 coeff=0.46 poise=0 sp-gain=0 energy-gain=0 statuses=none
+      hit +25 coeff=0.54 poise=0 sp-gain=0 energy-gain=0 statuses=none
+      hit +28 coeff=0.54 poise=0 sp-gain=0 energy-gain=0 statuses=none
+      hit +51 coeff=0.67 poise=0 sp-gain=0 energy-gain=0 statuses=none
+      hit +54 coeff=0.67 poise=0 sp-gain=0 energy-gain=0 statuses=none
+      hit +57 coeff=0.67 poise=0 sp-gain=0 energy-gain=0 statuses=none
+      hit +89 coeff=1.02 poise=15 sp-gain=15 energy-gain=0 statuses=none
+    C all cost-sp=100 cost-energy=0 cooldown=0+0=0 duration=28 segments=1
+      note: 电磁附着等异常效果未建模
+      hit +13 coeff=3.2 poise=10 sp-gain=0 energy-gain=0 team-energy-gain=6.5 statuses=none
+    E all cost-sp=0 cost-energy=0 cooldown=600+0=600 duration=25 segments=1
+      note: 5 秒连携窗口为社区资料推断；导电未建模
+      requires: main-final-strike window=150 frames
+      hit +24 coeff=1.44 poise=10 sp-gain=0 energy-gain=10 statuses=none
+    U all cost-sp=0 cost-energy=80 cooldown=300+0=300 duration=63 segments=1
+      note: 天赋/潜能/装备、充能效率和特殊充能规则未建模
+      hit +58 coeff=8 poise=20 sp-gain=0 energy-gain=0 statuses=none
+provenance:
+  - data: Perlica Lv90, skill rank 9, no weapon/gear/potency; snapshot 2026-12-17; community reference, not client-verified
+  - stats and skill table: https://warfarin.wiki/cn/operators/perlica (community wiki; cross-checked with GameKee)
+  - timings and sp/energy fields: https://github.com/muri9/Endaxis/blob/main/public/gamedata.json (community tool; license unconfirmed; 30 FPS rounding inferred)
+  - SP/energy rules: https://ngabbs.com/read.php?tid=47398185 and https://www.gamekee.com/zmd/700372.html (community guides; approximations)
+  - assumptions and remaining unknowns: docs/data/perlica-r9.md; raw external data files are not included in this repository
+limitations:
+  - action variants and conditional effects beyond combo windows and gear hit triggers: not modelled
+  - ultimate-gain efficiency/modifiers, special charge rules, and SP regeneration pauses/modifiers: not modelled
+  - cancel windows, dodge offsets, and input buffering: not modelled
+  - enemy attachment/anomaly/reaction rules beyond pack-declared fixed rules: not modelled
+  - cooldown changes after action start: not modelled
+  - non-timeline clock domains: rejected at load
+  - non-main AI basic attacks and level/stat growth: not modelled
+  - equipment effects beyond attack_flat, attack_percent, cooldown deltas and gear hit triggers: not modelled

@@ -1,0 +1,118 @@
+# Development/synthetic pack for the v1 core vertical slice.
+# These numbers are toy contract fixtures, not game data.
+schema = 1
+pack_id = "synthetic-core"
+fps = 30
+
+[[statuses]]
+id = "el"
+name = "ELEC"
+tags = ["attachment"]
+max_stacks = 2
+stack_policy = "stack"
+duration_frames = 60
+
+[[statuses]]
+id = "rx"
+name = "COND"
+max_stacks = 1
+stack_policy = "refresh"
+duration_frames = 60
+
+[[reactions]]
+id = "r1"
+trigger_tag = "attachment"
+threshold = 2
+consume = 2
+result_status = "rx"
+result_stacks = 1
+
+[[operators]]
+id = "alpha"
+name = "Alpha"
+attack = 100.0
+
+[[operators.actions]]
+code = "M"
+cooldown_frames = 0
+segments = [
+  { duration = 10, hits = [{ at = 4, coeff = 1.0, poise = 5.0, sp_gain = 1, energy_gain = 5 }] },
+  { duration = 10, hits = [{ at = 4, coeff = 1.0, poise = 5.0, sp_gain = 1, energy_gain = 5 }] }
+]
+
+[[operators.actions]]
+code = "C"
+cooldown_frames = 60
+cost_sp = 1
+segments = [
+  { duration = 24, hits = [
+    { at = 4, coeff = 0.5, poise = 3.0, energy_gain = 2, statuses = [{ status = "el", stacks = 1 }] },
+    { at = 10, coeff = 0.5, poise = 3.0, energy_gain = 2, statuses = [{ status = "el", stacks = 1 }] },
+    { at = 16, coeff = 0.5, poise = 3.0, energy_gain = 2, statuses = [{ status = "el", stacks = 1 }] }
+  ] }
+]
+
+[[operators.actions]]
+code = "U"
+cooldown_frames = 0
+cost_energy = 999
+segments = [{ duration = 10 }]
+
+[[operators]]
+id = "beta"
+name = "Beta"
+attack = 100.0
+
+[[operators.actions]]
+code = "M"
+cooldown_frames = 0
+segments = [
+  { duration = 10, hits = [{ at = 4, coeff = 1.0, poise = 5.0, sp_gain = 1, energy_gain = 5 }] },
+  { duration = 10, hits = [{ at = 4, coeff = 1.0, poise = 5.0, sp_gain = 1, energy_gain = 5 }] }
+]
+
+[[operators.actions]]
+code = "C"
+cooldown_frames = 60
+cost_sp = 1
+segments = [
+  { duration = 18, hits = [
+    { at = 4, coeff = 0.5, poise = 3.0, energy_gain = 2, statuses = [{ status = "el", stacks = 1 }] },
+    { at = 9, coeff = 0.5, poise = 3.0, energy_gain = 2, statuses = [{ status = "el", stacks = 1 }] },
+    { at = 14, coeff = 0.5, poise = 3.0, energy_gain = 2, statuses = [{ status = "el", stacks = 1 }] }
+  ] }
+]
+
+[[operators.actions]]
+code = "U"
+cooldown_frames = 0
+cost_energy = 30
+segments = [{ duration = 10 }]
+
+[[operators.actions]]
+code = "E"
+cooldown_frames = 0
+segments = [{ duration = 14 }]
+
+[[gear]]
+id = "g_cd"
+name = "Toy Cooldown Gear"
+cooldown_deltas = [{ action = "C", delta_frames = -15 }]
+
+[[gear]]
+id = "g_attack"
+name = "Toy Attack Gear"
+attack_flat = 10.0
+attack_percent = 0.1
+
+[[sets]]
+id = "set_demo"
+name = "Synthetic Set"
+members = ["g_cd"]
+effect_summary = "Toy set summary: C cooldown -15 frames"
+
+[[enemies]]
+id = "dummy"
+name = "Training Dummy"
+hp = 5000.0
+poise = 500.0

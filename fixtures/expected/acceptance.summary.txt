@@ -1,0 +1,79 @@
+xaihi summary
+pack: synthetic-core
+contract: v0.2-sim
+fps: 30
+frames: 0..150
+random: expected
+commands:
+  m_a: M A at=0 -> accepted start=0 end=20
+  c_a1: C A when=ready -> accepted start=20 end=44
+  c_a2: C A when=ready -> accepted start=65 end=89
+  u_a_never: U A when=ready -> never-ready reason=INSUFFICIENT_ENERGY(need=999, have=22)
+  c_b: C B at=2 -> accepted start=2 end=20
+  m_b_before_switch: M B at=25 -> rejected at=25 reason=NOT_MAIN(main=A)
+  u_b: U B when=ready -> accepted start=25 end=35
+  e_b: E B when=ready -> accepted start=35 end=49
+  x_b: X B at=55 -> accepted frame=55
+  m_b_after_switch: M B when=ready -> accepted start=55 end=75
+resources:
+  f2 sp 4->3 cost(C) (c_b)
+  f4 sp 3->4 gain(M) (m_a)
+  f4 A.energy 0->5 gain(M) (m_a)
+  f6 B.energy 30->32 gain(C) (c_b)
+  f11 B.energy 32->34 gain(C) (c_b)
+  f14 sp 4->5 gain(M) (m_a)
+  f14 A.energy 5->10 gain(M) (m_a)
+  f16 B.energy 34->36 gain(C) (c_b)
+  f20 sp 5->4 cost(C) (c_a1)
+  f24 A.energy 10->12 gain(C) (c_a1)
+  f25 B.energy 36->6 cost(U) (u_b)
+  f30 A.energy 12->14 gain(C) (c_a1)
+  f36 A.energy 14->16 gain(C) (c_a1)
+  f59 sp 4->5 gain(M) (m_b_after_switch)
+  f59 B.energy 6->11 gain(M) (m_b_after_switch)
+  f65 sp 5->4 cost(C) (c_a2)
+  f69 A.energy 16->18 gain(C) (c_a2)
+  f69 sp 4->5 gain(M) (m_b_after_switch)
+  f69 B.energy 11->16 gain(M) (m_b_after_switch)
+  f75 A.energy 18->20 gain(C) (c_a2)
+  f81 A.energy 20->22 gain(C) (c_a2)
+cooldowns:
+  f2 B C started base=60 delta=+0 ready=62 (c_b)
+  f20 A C started base=60 delta=-15 ready=65 (c_a1)
+  f62 B C ready (c_b)
+  f65 A C ready (c_a1)
+  f65 A C started base=60 delta=-15 ready=110 (c_a2)
+  f110 A C ready (c_a2)
+effects:
+  f6 E1 EL applied 0->1 expires=66 (c_b)
+  f11 E1 EL stacked 1->2 expires=71 (c_b)
+  f11 E1 reaction r1 consumed=2 tag=attachment -> RX x1 (c_b)
+  f11 E1 EL consumed 2->0 expires=none (c_b)
+  f11 E1 RX applied 0->1 expires=71 (c_b)
+  f16 E1 EL applied 0->1 expires=76 (c_b)
+  f24 E1 EL stacked 1->2 expires=84 (c_a1)
+  f24 E1 reaction r1 consumed=2 tag=attachment -> RX x1 (c_a1)
+  f24 E1 EL consumed 2->0 expires=none (c_a1)
+  f24 E1 RX refreshed 1->1 expires=84 (c_a1)
+  f30 E1 EL applied 0->1 expires=90 (c_a1)
+  f36 E1 EL stacked 1->2 expires=96 (c_a1)
+  f36 E1 reaction r1 consumed=2 tag=attachment -> RX x1 (c_a1)
+  f36 E1 EL consumed 2->0 expires=none (c_a1)
+  f36 E1 RX refreshed 1->1 expires=96 (c_a1)
+  f69 E1 EL applied 0->1 expires=129 (c_a2)
+  f75 E1 EL stacked 1->2 expires=135 (c_a2)
+  f75 E1 reaction r1 consumed=2 tag=attachment -> RX x1 (c_a2)
+  f75 E1 EL consumed 2->0 expires=none (c_a2)
+  f75 E1 RX refreshed 1->1 expires=135 (c_a2)
+  f81 E1 EL applied 0->1 expires=141 (c_a2)
+  f135 E1 RX expired 1->0 expires=none
+  f141 E1 EL expired 1->0 expires=none
+final:
+  sp: 5
+  A energy: 22
+  B energy: 16
+  E1 hp: 4150 poise: 453 broken: false
+totals:
+  hits: 13
+  damage: 850
+  poise damage: 47
