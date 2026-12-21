@@ -106,6 +106,10 @@ def roster(growth, texts):
     for key, row in growth.items():
         result[key] = {
             "name": label(row["name"]),
+            "rarity": row["rarity"],
+            "charTypeId": row["charTypeId"],
+            "profession": row["profession"],
+            "weaponType": row["weaponType"],
             "skills": [
                 {"name": label(group["name"]), "description": label(group["desc"]),
                  "type": group["skillGroupType"], "ids": group["skillIdList"]}

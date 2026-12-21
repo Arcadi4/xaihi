@@ -9,6 +9,7 @@ mod inspect;
 mod planning;
 mod refresh;
 mod render;
+mod roster;
 mod xai;
 
 use std::env;
@@ -129,6 +130,8 @@ enum Command {
 enum DataCommand {
     /// Refresh original AKEData JSON files without rewriting packs or axes
     Refresh(refresh::Options),
+    /// Select by rarity OR extra names/IDs using local skill descriptions only
+    Roster(roster::Options),
     /// Discover available local packs
     Packs,
     /// Show potential triggers and gear for a candidate pool
@@ -285,6 +288,9 @@ fn local_source(cli: &Cli) -> TomlPackSource {
 }
 
 fn run_data(cli: &Cli, command: &DataCommand) -> Result<(), Failure> {
+    if let DataCommand::Roster(options) = command {
+        return roster::run(options);
+    }
     if let DataCommand::Refresh(options) = command {
         return refresh::run(options);
     }
@@ -325,7 +331,7 @@ fn run_data(cli: &Cli, command: &DataCommand) -> Result<(), Failure> {
         .load(&pack_id)
         .map_err(|error| Failure::input(error.to_string()))?;
     let output = match command {
-        DataCommand::Packs | DataCommand::Refresh(_) => unreachable!(),
+        DataCommand::Packs | DataCommand::Refresh(_) | DataCommand::Roster(_) => unreachable!(),
         DataCommand::Pool(pool) => planning::pool(&program, pool)?,
         DataCommand::Find { text } => data::render_find(&program, text),
         DataCommand::List { kind } => {

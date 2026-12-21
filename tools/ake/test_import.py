@@ -24,7 +24,7 @@ class ImportTest(unittest.TestCase):
         name = dict(id=7201533996830628902, text="")
         skill = dict(name=dict(text="示例"), desc=dict(id=0, text=""),
                      skillGroupType=1, skillIdList=["skill"])
-        growth = {"char": dict(name=name, skillGroupMap={"c": skill})}
+        growth = {"char": dict(name=name, rarity=5, charTypeId="Pulse", profession=5, weaponType=2, skillGroupMap={"c": skill})}
         result = roster(growth, {str(name["id"]): "<@tag>测试</>"})
         self.assertEqual(result["char"]["name"], "测试")
         self.assertEqual(result["char"]["skills"][0]["description"], "")

@@ -20,6 +20,17 @@ python3 -B -m unittest discover -s tools/ake
 
 刷新与离线导入可传相同的 --cache、--profile 和 --version。优先级为命令行版本、配置中的 version、清单最新版本。历史版本若只在刷新时指定，离线导入也需显式传入。日常本地查询与模拟不会自动联网，仍按原有 --pack-dir 或 XAIHI_PACK_DIR 选择 TOML。
 
+## 本地配队查询
+
+已有旧索引时执行一次 `xaihi data refresh --offline` 补齐星级、属性、职业及武器类型。没有缓存时先联网刷新一次。查询不联网，也不会写入缓存。
+
+```sh
+xaihi data roster --rarity 4,5 --include 管理员,洛茜 --compact
+xaihi data roster --include chr_0004_pelica
+```
+
+可以指定 --cache。星级和额外姓名或 ID 取并集，未指定条件时显示全部。名字精确匹配，同名记录按资料和技能说明归组。省略 --compact 可查看普攻、技能名称、职业与武器枚举。每条技能说明保留触发前提，避免仅凭“治疗”等关键词推断稳定性。
+
 ## 怎样读输出
 
 - `.xaihi/ake/roster.json` 由 refresh 在本地生成，含版本、干员 ID、中文名称、技能组类型、说明与技能 ID。--offline 也可重建。技能组类型 0、1、2、3 在当前映射中分别对应普攻、战技、终结技、连携技。保留数值占位符，缺失说明留空。仅供筛选，不能证明具体轴成立。
