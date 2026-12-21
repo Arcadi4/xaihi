@@ -101,6 +101,15 @@ done
 
 ## 快速使用
 
+安装 [just](https://just.systems/) 后，在仓库根目录运行 `just` 查看命令。`just check` 检查格式、运行 Clippy 和工作区测试。`just validate` 和 `just simulate` 默认使用合成验收轴，也可指定轴文件：
+
+```sh
+just simulate fixtures/axis/perlica-basic.xai
+just run --help
+```
+
+不使用 just 时，可直接运行 Cargo：
+
 ```sh
 cargo test --workspace
 
