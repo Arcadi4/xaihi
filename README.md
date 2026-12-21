@@ -174,4 +174,4 @@ bash fixtures/challenge/check.sh --stage
 
 刷新需要 Python 3.11+ 和 curl。已有数据包的离线模拟只需要 xaihi。
 
-运行 `xaihi data refresh` 按上游目录将当前所需的原始 JSON 缓存在 `.xaihi/ake/`。用 `xaihi data refresh --offline` 离线校验。刷新不修改 TOML 或 .xai。运行 `python3 -B tools/ake/import_ake.py --offline` 生成本地目录和佩丽卡混合参考包。用 `--pack-dir target/ake/generated/packs` 选择生成包。目录收录范围大于当前可模拟范围，详见[导入步骤、字段映射与实测缺口](docs/data/akedata.md)。
+运行 `xaihi data refresh` 按上游目录将当前所需的原始 JSON 缓存在 `.xaihi/ake/`。同步生成本地配队索引 `.xaihi/ake/roster.json`。用 `xaihi data refresh --offline` 离线校验并重建索引。刷新不修改 TOML 或 .xai。运行 `python3 -B tools/ake/import_ake.py --offline` 生成本地目录和佩丽卡混合参考包。用 `--pack-dir target/ake/generated/packs` 选择生成包。目录收录范围大于当前可模拟范围，详见[导入步骤、字段映射与实测缺口](docs/data/akedata.md)。

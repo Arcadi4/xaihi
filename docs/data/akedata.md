@@ -22,6 +22,8 @@ python3 -B -m unittest discover -s tools/ake
 
 ## 怎样读输出
 
+- `.xaihi/ake/roster.json` 由 refresh 在本地生成，含版本、干员 ID、中文名称、技能组类型、说明与技能 ID。--offline 也可重建。技能组类型 0、1、2、3 在当前映射中分别对应普攻、战技、终结技、连携技。保留数值占位符，缺失说明留空。仅供筛选，不能证明具体轴成立。
+
 - `target/ake/generated/catalog.json` 按原始 ID 索引干员、指定等级技能参数、武器、装备和套装。保留原始枚举与黑板键。语言表 ID 可超出 JavaScript 安全整数范围，读取原表时保留整数精度。
 - `target/ake/generated/report.json` 记录 TableCfg 版本、共享索引修订、实际使用文件及 MD5、配置、技能补丁与时序证据。TableCfg 固定版本不锁定共享资产。需要重放旧结果时一并保留 cache，使用 --offline。另一个版本应使用独立的 --cache 和 --out 目录。
 - `target/ake/generated/packs/perlica-r9.toml` 是现有 schema 1 可执行包。须指定 --pack-dir，省略时仍使用仓库旧参考包。两者保留同一 pack_id 以复用相同轴，勿放在同一目录。

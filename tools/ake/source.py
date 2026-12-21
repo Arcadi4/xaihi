@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import tempfile
 import subprocess
 from pathlib import Path
@@ -95,16 +96,42 @@ TABLES = ("CharGrowthTable", "CharacterTable", "SkillPatchTable", "I18nTextTable
           "ItemTable", "WeaponBasicTable", "EquipTable", "EquipSuitTable")
 
 
+def roster(growth, texts):
+    """Compact local descriptions for team selection. Keep unresolved placeholders."""
+    def label(ref):
+        text = ref["text"] or texts.get(str(ref["id"]), "")
+        return re.sub(r"<[^>]+>", "", text).strip()
+
+    result = {}
+    for key, row in growth.items():
+        result[key] = {
+            "name": label(row["name"]),
+            "skills": [
+                {"name": label(group["name"]), "description": label(group["desc"]),
+                 "type": group["skillGroupType"], "ids": group["skillIdList"]}
+                for group in row["skillGroupMap"].values()
+            ],
+        }
+    return result
+
+
 def refresh(source, profile):
+    inputs = {}
     for table in TABLES:
-        source.read(table + ".json")
+        data = source.read(table + ".json")
+        if table in ("CharGrowthTable", "I18nTextTable_CN"):
+            inputs[table] = data
     for spec in profile["operators"].values():
         for code in ("M", "C", "E", "U"):
             for skill in spec.get(code, []):
                 source.read(f"SkillData/{skill}.json", asset=True)
         for buff in spec.get("buffs", []):
             source.read(f"BuffData/{buff}.json", asset=True)
+    local = dict(version=source.version, operators=roster(
+        inputs["CharGrowthTable"], inputs["I18nTextTable_CN"]))
+    encoded = json.dumps(local, ensure_ascii=False, indent=2).encode()
     source.commit()
+    save(source.cache / "roster.json", encoded)
 
 
 if __name__ == "__main__":

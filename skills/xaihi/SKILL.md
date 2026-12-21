@@ -149,6 +149,8 @@ X B at=55 id=x_b
 
 ## 使用 AKEData 生成包时
 
+配队先按持有名单从本地 `.xaihi/ake/roster.json` 一次筛取相关技能说明，不要逐人联网查询。说明缺失或仍有数值占位符时标注未知，只有已建模的队伍才能声称模拟通过。
+
 更新数据用 `xaihi data refresh`，默认跟随最新版本，缓存原始 JSON 到工作目录的 .xaihi/ake。仅核验缓存用 `xaihi data refresh --offline`。刷新不会替换模拟包。需要重建时，在项目根目录执行 `python3 -B tools/ake/import_ake.py --offline`，再用 `--pack-dir target/ake/generated/packs` 指定生成包。刷新与导入须使用相同版本和配置。
 
 若提供 catalog.json，可以按名称、技能组与装备 ID 筛候选。先用指定 --pack-dir 的 data pool 核对可模拟对象。目录收录不保证动作、天赋或装备效果已实现。用 report.json 标注版本、技能等级与模板假设。durationFrame 和 exclusiveFrame 不可直接替代实际起手占用，展示倍率不能直接当作每击倍率。
