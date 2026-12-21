@@ -44,6 +44,7 @@ pub(crate) fn command_with_trigger(command: &CommandResult) -> String {
 
 pub(crate) fn block_reason_label(reason: &BlockReason) -> String {
     match reason {
+        BlockReason::InputLocked { until } => format!("INPUT_LOCKED(until={until})"),
         BlockReason::NotMain { main } => format!("NOT_MAIN(main={main})"),
         BlockReason::ActorBusy { action, until } => {
             format!("ACTOR_BUSY(action={action}, until={until})")

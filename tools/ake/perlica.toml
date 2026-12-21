@@ -1,0 +1,13 @@
+# The template owns timing, actor stats and unverified effects. Only bind reviewed fields.
+template = "../../fixtures/packs/perlica-r9.toml"
+# Omit version to follow manifest.latest. Pin for historical replays.
+# version = "1.7.2@12641590-7"
+rank = 9
+
+[operators.perlica]
+id = "chr_0004_pelica"
+buffs = ["buff_chr_0004_pelica_normal_debuff"]
+M = ["chr_0004_pelica_attack1", "chr_0004_pelica_attack2", "chr_0004_pelica_attack3", "chr_0004_pelica_attack4"]
+C = ["chr_0004_pelica_normal_skill"]
+E = ["chr_0004_pelica_combo_skill"]
+U = ["chr_0004_pelica_ultimate_skill"]

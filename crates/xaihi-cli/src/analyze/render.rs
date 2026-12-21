@@ -16,6 +16,7 @@ pub fn render_analysis(
         busy,
         started,
         resources,
+        ..
     } = collect(input, result);
     let mut out = String::new();
     out.push_str("xaihi rotation analysis\n");

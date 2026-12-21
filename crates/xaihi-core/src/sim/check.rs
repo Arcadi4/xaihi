@@ -5,6 +5,14 @@ impl Simulation<'_> {
         kind: SimCommandKind,
         frame: Frame,
     ) -> Result<(), BlockReason> {
+        let intervals = &self.program.timeline;
+        if let Some(i) = intervals.get(intervals.partition_point(|i| i.end <= frame.0)) {
+            if i.lock_inputs && i.start <= frame.0 {
+                return Err(BlockReason::InputLocked {
+                    until: Frame(i.end),
+                });
+            }
+        }
         match kind {
             SimCommandKind::Action { slot, action } => self.check_action(slot, action, frame),
             SimCommandKind::Switch { target } => self.check_switch(target),

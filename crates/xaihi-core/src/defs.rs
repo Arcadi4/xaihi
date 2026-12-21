@@ -210,6 +210,7 @@ pub struct SetDef {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Program {
+    pub timeline: Vec<crate::timeline::Interval>,
     pub pack_id: String,
     pub fps: u32,
     pub operators: Vec<OperatorDef>,
@@ -337,6 +338,7 @@ impl Program {
     /// Guard used by the core and loader; the CLI performs richer message-level
     /// validation before calling the simulator.
     pub fn validate_structure(&self) -> Result<(), String> {
+        crate::timeline::validate(&self.timeline)?;
         if self.fps == 0 {
             return Err("fps must be positive".to_string());
         }

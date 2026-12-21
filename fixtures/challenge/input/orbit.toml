@@ -1,0 +1,98 @@
+schema = 1
+pack_id = "orbit"
+fps = 30
+provenance = ["Synthetic agent evaluation only"]
+
+[[timeline]]
+start = 4
+end = 8
+lock_inputs = true
+window_percent = 0
+cooldown_percent = 50
+
+[[operators]]
+id="arc"
+name="Arc"
+attack=90.0
+[[operators.actions]]
+code="M"
+cooldown_frames=10
+segments=[{duration=9,hits=[{at=3,coeff=1.0,final_strike=true,statuses=[{status="mark",stacks=1}]}]}]
+
+[[operators]]
+id="coil"
+name="Coil"
+attack=80.0
+[[operators.actions]]
+code="E"
+trigger="main_final_strike"
+trigger_window_frames=6
+segments=[{duration=4,hits=[{at=1,coeff=1.0,statuses=[{status="mark",stacks=1}]}]}]
+
+[[operators]]
+id="echo"
+name="Echo"
+attack=70.0
+[[operators.actions]]
+code="E"
+trigger="ally_combo_hit"
+trigger_window_frames=8
+segments=[{duration=5,hits=[{at=1,coeff=1.0}]}]
+
+[[operators]]
+id="nova"
+name="Nova"
+attack=120.0
+[[operators.actions]]
+code="C"
+segments=[{duration=6,hits=[{at=1,coeff=1.0,statuses=[{status="mark",stacks=1}]}]}]
+[[operators.actions]]
+code="U"
+cost_energy=10
+segments=[{duration=4,hits=[{at=1,coeff=4.0},{at=2,coeff=2.0}]}]
+
+[[operators]]
+id="sol"
+name="Sol"
+attack=95.0
+[[operators.actions]]
+code="C"
+segments=[{duration=6,hits=[{at=2,coeff=1.0,energy_gain=10}]}]
+[[operators.actions]]
+code="U"
+cost_energy=10
+segments=[{duration=4,hits=[{at=1,coeff=5.0}]}]
+
+[[statuses]]
+id="mark"
+name="Mark"
+tags=["charge"]
+max_stacks=2
+stack_policy="stack"
+duration_frames=15
+[[statuses]]
+id="glow"
+name="Glow"
+duration_frames=10
+attack_percent=0.2
+[[reactions]]
+id="spark"
+trigger_tag="charge"
+threshold=2
+consume=2
+result_status="glow"
+
+[[gear]]
+id="cell"
+name="Cell"
+trigger={source="self",action="C",energy_gain=10,status="glow",once_per_cast=true}
+[[gear]]
+id="ring"
+name="Ring"
+attack_flat=12
+
+[[enemies]]
+id="target"
+name="Target"
+hp=100000.0
+poise=500.0

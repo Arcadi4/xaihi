@@ -5,3 +5,6 @@
 
 /.aws/
 /.codex/
+
+/.xaihi/
+__pycache__/

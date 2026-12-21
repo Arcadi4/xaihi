@@ -17,7 +17,24 @@ fn default_one() -> u32 {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct FixtureInterval {
+    start: u32,
+    end: u32,
+    #[serde(default)]
+    lock_inputs: bool,
+    #[serde(default = "normal_rate")]
+    cooldown_percent: u32,
+    #[serde(default = "normal_rate")]
+    window_percent: u32,
+}
+fn normal_rate() -> u32 {
+    100
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct FixtureProgram {
+    #[serde(default)]
+    timeline: Vec<FixtureInterval>,
     schema: u32,
     pack_id: String,
     fps: u32,
@@ -568,6 +585,17 @@ fn convert_fixture(fixture: FixtureProgram) -> Result<Program, PackError> {
     }
 
     let program = Program {
+        timeline: fixture
+            .timeline
+            .into_iter()
+            .map(|i| xaihi_core::timeline::Interval {
+                start: i.start,
+                end: i.end,
+                lock_inputs: i.lock_inputs,
+                cooldown_percent: i.cooldown_percent,
+                window_percent: i.window_percent,
+            })
+            .collect(),
         pack_id: fixture.pack_id,
         fps: fixture.fps,
         operators,
@@ -657,6 +685,22 @@ hp = 10.0
 poise = 10.0
 "#;
 
+    #[test]
+    fn reject_invalid_imports() {
+        for extra in [
+           "[[timeline]]\nstart=4\nend=4",
+           "[[timeline]]\nstart=1\nend=4\n[[timeline]]\nstart=3\nend=5",
+           "[[operators]]\nid='alpha'\nname='Again'\nattack=1.0",
+           "[[reactions]]\nid='test'\ntrigger_tag='tag'\nthreshold=1\nconsume=1\nresult_status='absent'",
+        ]{ assert!(parse_toml_program(&format!("{MINIMAL_PACK}\n{extra}")).is_err(),"{extra}");}
+        for invalid in [
+            "duration=0",
+            "duration=1, hits=[{at=1,coeff=1.0}]",
+            "duration=1, unknown_effect=true",
+        ] {
+            assert!(parse_toml_program(&MINIMAL_PACK.replace("duration = 1", invalid)).is_err());
+        }
+    }
     #[test]
     fn minimal_fixture_parses() {
         let program = parse_toml_program(MINIMAL_PACK).expect("minimal fixture should parse");

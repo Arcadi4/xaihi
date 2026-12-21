@@ -48,6 +48,8 @@ pub(crate) fn timing(
                 .ok_or_else(|| Failure::input(format!("unknown status {name}")))
         })
         .transpose()?;
+    let limits = &options.limits;
+    let static_failure = limits.build(input).1.into_iter().next();
     let mut trial = input.clone();
     let mut spans: Vec<(u32, u32, Option<String>)> = vec![];
     for t in start..=end {
@@ -103,6 +105,19 @@ pub(crate) fn timing(
         } else {
             None
         };
+        let failure = failure.or_else(|| {
+            if limits.active() {
+                static_failure.clone().or_else(|| {
+                    crate::planning::Round::single(&r, crate::analyze::combo_totals(&trial, &r).0)
+                        .check(&r, limits)
+                        .issues
+                        .into_iter()
+                        .next()
+                })
+            } else {
+                None
+            }
+        });
         match spans.last_mut() {
             Some((_, last, reason)) if *reason == failure => *last = t,
             _ => spans.push((t, t, failure)),

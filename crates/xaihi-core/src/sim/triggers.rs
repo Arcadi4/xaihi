@@ -54,7 +54,15 @@ impl Simulation<'_> {
                 if rule.energy_gain > 0. {
                     gains.push((owner, rule.energy_gain));
                 }
-                listener.ready = Frame(frame.0.saturating_add(rule.cooldown));
+                listener.ready = Frame(
+                    crate::timeline::deadline(
+                        &self.program.timeline,
+                        frame.0,
+                        rule.cooldown,
+                        |i| i.cooldown_percent,
+                    )
+                    .ok_or_else(|| SimError::new("gear cooldown exceeds frame range"))?,
+                );
                 listener.last_cast = Some(command);
                 let target = StatusTarget::Actor(SlotId(owner as u8));
                 apply_status(
@@ -97,10 +105,10 @@ impl Simulation<'_> {
                     continue;
                 };
                 let until = Frame(
-                    frame
-                        .0
-                        .checked_add(length)
-                        .ok_or_else(|| SimError::new("window exceeds frame range"))?,
+                    crate::timeline::deadline(&self.program.timeline, frame.0, length, |i| {
+                        i.window_percent
+                    })
+                    .ok_or_else(|| SimError::new("window exceeds frame range"))?,
                 );
                 actor.combo_ready_until[code.index()] = Some(until);
                 self.sink.emit(

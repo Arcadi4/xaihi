@@ -1,0 +1,94 @@
+# Synthetic four-slot chain fixture: main final strike -> ally combo -> follow-up combo.
+# All numbers are toy contract fixtures, not game data.
+schema = 1
+pack_id = "chain-lab"
+fps = 30
+provenance = ["Synthetic chain timing tests only. No client or game data."]
+
+[[operators]]
+id = "lead"
+name = "Lead"
+attack = 100.0
+
+[[operators.actions]]
+code = "M"
+cooldown_frames = 0
+segments = [{ duration = 12, hits = [{ at = 4, coeff = 1.0, poise = 5.0, final_strike = true }] }]
+
+[[operators]]
+id = "link"
+name = "Link"
+attack = 100.0
+
+[[operators.actions]]
+code = "E"
+trigger = "main_final_strike"
+trigger_window_frames = 30
+cooldown_frames = 0
+segments = [{ duration = 8, hits = [{ at = 2, coeff = 1.0 }] }]
+
+[[operators]]
+id = "follow"
+name = "Follow"
+attack = 100.0
+
+[[operators.actions]]
+code = "E"
+trigger = "ally_combo_hit"
+trigger_window_frames = 20
+cooldown_frames = 0
+segments = [{ duration = 8, hits = [{ at = 2, coeff = 1.0 }] }]
+
+[[operators]]
+id = "burst"
+name = "Burst"
+attack = 100.0
+
+[[operators.actions]]
+code = "C"
+cooldown_frames = 0
+segments = [{ duration = 10, hits = [{ at = 3, coeff = 1.5 }] }]
+
+# Alternate fourth slot with the same C/U vocabulary but a different energy path.
+[[operators.actions]]
+code = "U"
+cost_energy = 20
+segments = [{duration=8,hits=[{at=2,coeff=4.0}]}]
+
+[[operators]]
+id = "steady"
+name = "Steady"
+attack = 90.0
+
+[[operators.actions]]
+code = "C"
+segments = [{duration=12,hits=[{at=5,coeff=1.0,energy_gain=20}]}]
+
+[[operators.actions]]
+code = "U"
+cost_energy = 20
+segments = [{duration=8,hits=[{at=2,coeff=4.0}]}]
+
+[[statuses]]
+id = "pulse"
+name = "Pulse"
+max_stacks = 1
+stack_policy = "refresh"
+duration_frames = 10
+attack_percent = 0.25
+
+[[gear]]
+id = "battery"
+name = "Battery"
+trigger = { source="ally", action="E", status="pulse", energy_gain=10, once_per_cast=true }
+
+[[gear]]
+id = "plate"
+name = "Plate"
+attack_flat = 15
+
+[[enemies]]
+id = "dummy"
+name = "Training Dummy"
+hp = 100000.0
+poise = 1000.0

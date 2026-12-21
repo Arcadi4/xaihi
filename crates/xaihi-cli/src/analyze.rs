@@ -37,6 +37,7 @@ type Windows = BTreeMap<(SlotId, ActionCode), (ActionRequirement, WindowStats)>;
 type Edges = BTreeMap<(String, SlotId, ActionCode), EdgeStats>;
 
 struct Metrics {
+    consumed_ids: Vec<usize>,
     windows: Windows,
     edges: Edges,
     busy: [u64; SLOT_COUNT],
@@ -45,6 +46,7 @@ struct Metrics {
 }
 
 fn collect(input: &SimInput<'_>, result: &SimResult) -> Metrics {
+    let mut consumed_ids = Vec::new();
     let mut resources = Resources::new(input);
     let mut windows = windows_for_build(input);
     let mut edges = Edges::new();
@@ -78,6 +80,7 @@ fn collect(input: &SimInput<'_>, result: &SimResult) -> Metrics {
                 });
             }
             EventKind::ActionStarted {
+                command,
                 slot,
                 action,
                 action_end,
@@ -97,6 +100,7 @@ fn collect(input: &SimInput<'_>, result: &SimResult) -> Metrics {
                 };
                 stats.expire(event.frame, &mut edges, *slot, *action);
                 if let Some(window) = stats.active.take() {
+                    consumed_ids.push(command.0);
                     stats.consumed += 1;
                     stats.consume_delay_sum += u64::from(event.frame.0 - window.opened_frame.0);
                     edges
@@ -112,6 +116,7 @@ fn collect(input: &SimInput<'_>, result: &SimResult) -> Metrics {
         stats.expire(result.end_frame, &mut edges, slot, action);
     }
     Metrics {
+        consumed_ids,
         windows,
         edges,
         busy,
@@ -188,4 +193,17 @@ pub(crate) fn add_window_facts(
             ),
         );
     }
+}
+
+pub(crate) fn combo_totals(input: &SimInput<'_>, result: &SimResult) -> (u64, u64) {
+    collect(input, result)
+        .windows
+        .values()
+        .fold((0, 0), |(used, expired), (_, w)| {
+            (used + u64::from(w.consumed), expired + u64::from(w.expired))
+        })
+}
+
+pub fn consumed_ids(input: &SimInput<'_>, r: &SimResult) -> Vec<usize> {
+    collect(input, r).consumed_ids
 }

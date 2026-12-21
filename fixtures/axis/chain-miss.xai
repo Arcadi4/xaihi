@@ -1,0 +1,18 @@
+# Synthetic four-slot chain acceptance axis.
+# A main final strike opens B's combo; B's combo hit opens C's combo.
+# D's battle skill runs concurrently. The miss variant changes only C's at= request.
+xaihi 1
+pack chain-lab
+end 60
+init sp=0
+main A
+slot A lead level=90
+slot B link level=90
+slot C follow level=90
+slot D burst level=90
+enemy E1 dummy level=90
+
+M A at=0 id=main_m
+E B at=6 id=combo_b
+C D at=6 id=burst_d
+E C at=28 id=combo_c

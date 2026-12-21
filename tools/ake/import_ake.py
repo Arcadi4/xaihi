@@ -1,0 +1,82 @@
+"""Generate a local AKEData catalog and a reviewed xaihi pack. Python 3.11+."""
+import argparse
+import json
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+from convert import convert, encode, patch_at
+from source import Source, save
+
+
+def build(source, profile, path):
+    growth = source.read("CharGrowthTable.json")
+    chars = source.read("CharacterTable.json")
+    patches = source.read("SkillPatchTable.json")
+    texts = source.read("I18nTextTable_CN.json")
+    items = source.read("ItemTable.json")
+
+    def name(ref):
+        return ref["text"] or texts[str(ref["id"])]
+
+    operators = {}
+    for key, row in growth.items():
+        groups = {k: g["skillIdList"] for k, g in row["skillGroupMap"].items()}
+        operators[key] = dict(name=name(row["name"]), weaponType=row["weaponType"],
+                              profession=row["profession"], rarity=row["rarity"],
+                              skillGroups=groups, hasAttributes=key in chars)
+
+    def equipment(table):
+        return {key: dict(name=name(items[key]["name"]) if key in items else None, data=row)
+                for key, row in source.read(table).items()}
+
+    skills = {}
+    for actor in operators.values():
+        for ids in actor["skillGroups"].values():
+            for skill in ids:
+                asset = f"SkillData/{skill}.json"
+                row = patch_at(patches, skill, profile["rank"])
+                skills[skill] = dict(level=row["level"], coolDown=row["coolDown"],
+                                     costType=row["costType"], costValue=row["costValue"],
+                                     blackboard=row["blackboard"],
+                                     asset=asset if asset in source.assets["files"] else None)
+    suits = source.read("EquipSuitTable.json")
+    for suit in suits.values():
+        suit["names"] = [name(entry["suitName"]) for entry in suit["list"]]
+    catalog = dict(operators=operators, skills=skills, weapons=equipment("WeaponBasicTable.json"),
+                   equipment=equipment("EquipTable.json"), suits=suits)
+    pack, evidence = convert(source, profile, path, growth, patches, name)
+    report = dict(version=source.version, sharedRevision=source.revision, files=source.used,
+                  profile=profile, evidence=evidence, assumptions=pack["provenance"])
+    return catalog, report, pack
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--profile", type=Path, default=Path(__file__).with_name("perlica.toml"))
+    parser.add_argument("--version", help="override profile or manifest.latest")
+    parser.add_argument("--cache", type=Path, default=Path(".xaihi/ake"))
+    parser.add_argument("--out", type=Path, default=Path("target/ake/generated"))
+    parser.add_argument("--offline", action="store_true", help="verify cached data only")
+    args = parser.parse_args()
+    profile = tomllib.loads(args.profile.read_text())
+    source = Source(args.cache, args.version or profile.get("version"), args.offline)
+    catalog, report, pack = build(source, profile, args.profile)
+    if not re.fullmatch("[A-Za-z0-9_-]+", pack["pack_id"]):
+        raise ValueError("invalid pack id")
+    data = encode(pack)
+    source.commit()
+    target = args.out / "packs" / (pack["pack_id"] + ".toml")
+    for key, value in (("catalog", catalog), ("report", report)):
+        save(args.out / f"{key}.json", json.dumps(value, ensure_ascii=False, allow_nan=False).encode())
+    save(target, data)
+    print(source.version, *(f"{k}={len(v)}" for k,v in catalog.items()))
+    print(f"{target} (hybrid reference only, see {args.out}/report.json)")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyError, ValueError, TypeError, OSError) as e:
+        sys.exit(f"AKEData import failed: {e}")

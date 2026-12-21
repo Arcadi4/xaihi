@@ -6,6 +6,8 @@ mod equip;
 mod experiments;
 mod explain;
 mod inspect;
+mod planning;
+mod refresh;
 mod render;
 mod xai;
 
@@ -43,7 +45,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Read-only queries against a local pack
+    /// Replay candidate teams and loadouts under common constraints
+    Evaluate(planning::Evaluation),
+    /// Query local packs or refresh the AKEData raw cache
     Data {
         #[command(subcommand)]
         command: DataCommand,
@@ -123,6 +127,12 @@ enum Command {
 
 #[derive(Subcommand)]
 enum DataCommand {
+    /// Refresh original AKEData JSON files without rewriting packs or axes
+    Refresh(refresh::Options),
+    /// Discover available local packs
+    Packs,
+    /// Show potential triggers and gear for a candidate pool
+    Pool(planning::Pool),
     /// Find operators, gear, and sets by id or name text
     Find { text: String },
     /// List operators, gear, or sets
@@ -224,6 +234,7 @@ fn main() -> ExitCode {
 
 fn run(cli: &Cli) -> Result<(), Failure> {
     match &cli.command {
+        Command::Evaluate(opts) => planning::evaluate(cli, opts),
         Command::Data { command } => run_data(cli, command),
         Command::Equip { command } => run_equip(cli, command),
         Command::Diff { old, new, details } => experiments::diff(cli, old, new, *details),
@@ -274,7 +285,19 @@ fn local_source(cli: &Cli) -> TomlPackSource {
 }
 
 fn run_data(cli: &Cli, command: &DataCommand) -> Result<(), Failure> {
+    if let DataCommand::Refresh(options) = command {
+        return refresh::run(options);
+    }
     let source = local_source(cli);
+    if matches!(command, DataCommand::Packs) {
+        for id in source
+            .available_pack_ids()
+            .map_err(|e| Failure::input(e.to_string()))?
+        {
+            println!("{id}");
+        }
+        return Ok(());
+    }
     let pack_id = match &cli.pack {
         Some(id) => id.clone(),
         None => {
@@ -302,6 +325,8 @@ fn run_data(cli: &Cli, command: &DataCommand) -> Result<(), Failure> {
         .load(&pack_id)
         .map_err(|error| Failure::input(error.to_string()))?;
     let output = match command {
+        DataCommand::Packs | DataCommand::Refresh(_) => unreachable!(),
+        DataCommand::Pool(pool) => planning::pool(&program, pool)?,
         DataCommand::Find { text } => data::render_find(&program, text),
         DataCommand::List { kind } => {
             data::render_list(&program, kind.as_str()).map_err(Failure::input)?
@@ -388,11 +413,19 @@ fn run_analyze(
     let (program, resolved) = prepare_axis(cli, axis_path)?;
     let explicit = resolved.explicit_ids;
     let input = build_input(&program, resolved, RandomMode::Expected);
+    if options.limits.active() {
+        if options.timing.is_none() && options.cycles.is_none() {
+            return Err(Failure::input(
+                "evaluation constraints require --cycles or --timing",
+            ));
+        }
+        options.limits.validate(&program, explicit)?;
+    }
     if options.timing.is_some() {
         return experiments::timing(&input, options, explicit);
     }
     if let Some(n) = options.cycles {
-        return experiments::cycles(input, n, options.repeat_from.as_deref());
+        return experiments::cycles(input, n, options.repeat_from.as_deref(), &options.limits);
     }
     let result = run_simulation(&input, |_| false)?;
     if let Some(path) = &options.verify_hits {

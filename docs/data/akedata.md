@@ -1,0 +1,40 @@
+# AKEData 导入与覆盖边界
+
+[上游调用指南](https://github.com/NagiYume/AKEDatabase/blob/main/DATA_API.md) · [版本清单](https://data.akedata.wiki/manifest.json) · [资产索引](https://data.akedata.wiki/asset-sync-index.json)
+
+使用 Python 3.11+ 与 curl，从仓库根目录执行。默认跟随 manifest.latest，在线运行刷新清单，按大小和 MD5 复用文件。首次下载约 57 MiB。保持原始数据与生成物在忽略目录中，发布前另核对上游使用范围。
+
+```sh
+cargo build --release --locked
+target/release/xaihi data refresh
+target/release/xaihi data refresh --offline
+python3 -B tools/ake/import_ake.py --offline
+target/release/xaihi --pack-dir target/ake/generated/packs data pool
+target/release/xaihi --pack-dir target/ake/generated/packs evaluate --axis fixtures/axis/perlica-basic.xai
+python3 -B -m unittest discover -s tools/ake
+```
+
+## 刷新范围
+
+`data refresh` 只刷新当前工作目录下的 `.xaihi/ake/`，不改模拟包、轴和其他文件格式。原样保存 manifest.json、asset-sync-index.json、public/.../TableCfg/ 下的八张表和 public/Json/ 下映射引用的 SkillData、BuffData。默认不拉图片和未引用的战斗资源。每次联网重新获取两份清单，downloaded 仅统计重新下载的数据文件。下载或校验失败时不发布待写入内容。文件逐个替换，请勿并发写入同一缓存。
+
+刷新与离线导入可传相同的 --cache、--profile 和 --version。优先级为命令行版本、配置中的 version、清单最新版本。历史版本若只在刷新时指定，离线导入也需显式传入。日常本地查询与模拟不会自动联网，仍按原有 --pack-dir 或 XAIHI_PACK_DIR 选择 TOML。
+
+## 怎样读输出
+
+- `target/ake/generated/catalog.json` 按原始 ID 索引干员、指定等级技能参数、武器、装备和套装。保留原始枚举与黑板键。语言表 ID 可超出 JavaScript 安全整数范围，读取原表时保留整数精度。
+- `target/ake/generated/report.json` 记录 TableCfg 版本、共享索引修订、实际使用文件及 MD5、配置、技能补丁与时序证据。TableCfg 固定版本不锁定共享资产。需要重放旧结果时一并保留 cache，使用 --offline。另一个版本应使用独立的 --cache 和 --out 目录。
+- `target/ake/generated/packs/perlica-r9.toml` 是现有 schema 1 可执行包。须指定 --pack-dir，省略时仍使用仓库旧参考包。两者保留同一 pack_id 以复用相同轴，勿放在同一目录。
+- 上游快照中 38 条成长记录关联 391 个不同技能 ID，均找到等级 9 补丁和 SkillData 索引项。另有 88 条武器记录、291 条装备记录、24 个套装。数量包含变体等原始记录，不推断可玩数量。仅拉取映射用到的 7 个 SkillData 和 1 个 BuffData 正文。
+
+## 如何新增映射
+
+复制 [perlica.toml](../../tools/ake/perlica.toml)，使用 --profile 指定新配置。template 路径相对于配置文件，提供经核对的基础面板、事件时序、动作分段、命中次数、触发条件与恢复规则。version 必须匹配上游清单，rank 指定技能等级。同步核对模板等级、包名与备注。
+
+每个模板干员建立 [operators.模板ID]，id 填 CharGrowthTable 键。M、C、E、U 的数组按模板段顺序引用 skillIdList 的具体成员。绑定校验技能归属、组别、段数和等级。仅适用于同段每次命中使用同一 atk_scale 的模板。按段内每次命中写入 atk_scale 和可用的 poise。冷却按秒乘模板 fps，C 的 costType 1 映射技力，U 的 costType 0 映射能量。特殊倍率、不同命中系数、变体、资源机制及多段共享失衡值需要单独核实，不能直接套用。buffs 仅收集证据。
+
+## 佩丽卡对照
+
+版本 1.7.2@12641590-7，等级 9，使用 [旧参考轴](../../fixtures/axis/perlica-basic.xai)。旧包普攻第二段每击 0.54、第三段每击 0.67，与展示值相同。上游单击 atk_scale 分别约 0.27 和 0.22。沿用模板的两击与三击后，整轴预计伤害由 6599.34 变成 5454。第三段 0.22 × 3 与展示值 0.67 仍有差异，需查投射物命中与取整，不能当作客户端实测。
+
+战技 durationFrame 为 155，exclusiveFrame 为 30，模板占用为 28 帧。保留三者各自的意义，暂不把任一原始字段直接当作输入锁。未执行共享技能动作图、Buff 条件或装备被动。后续先校对命中事件、时间单位和实际锁定边界，再开放其他干员的可模拟构筑。

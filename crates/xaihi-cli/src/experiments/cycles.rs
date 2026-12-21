@@ -3,6 +3,7 @@ pub(crate) fn cycles(
     mut input: SimInput<'_>,
     n: u32,
     repeat_from: Option<&str>,
+    limits: &crate::planning::Limits,
 ) -> Result<(), Failure> {
     let period = input.end_frame.0;
     if !(2..=100).contains(&n) || input.commands.is_empty() {
@@ -79,6 +80,9 @@ pub(crate) fn cycles(
                 );
             }
         }
+    }
+    if limits.active() {
+        report_limits(&input, &r, limits, prefix, start, period, template.len());
     }
     let initial = previous;
     let mut always_decreasing = true;
@@ -174,4 +178,62 @@ pub(crate) fn cycles(
     println!("SP trend={trend} final unresolved repeated requests={pending}");
     println!("first-start-shift={} first-failure-in-declaration-order={} sp-net={:+} sustainability=unproven",first_shift.as_deref().unwrap_or("none"),first_failure.as_deref().unwrap_or("none"),previous-initial);
     Ok(())
+}
+
+fn report_limits(
+    input: &SimInput<'_>,
+    r: &SimResult,
+    limits: &crate::planning::Limits,
+    prefix: usize,
+    start: u32,
+    period: u32,
+    size: usize,
+) {
+    let mut consumed = vec![false; r.commands.len()];
+    for id in crate::analyze::consumed_ids(input, r) {
+        consumed[id] = true;
+    }
+    let (_, issues) = limits.build(input);
+    let mut last = None;
+    if prefix > 0 {
+        let prep = crate::planning::Round {
+            commands: &r.commands[..prefix],
+            origin: 0,
+            boundary: start,
+            suffix: String::new(),
+            previous: None,
+            used: 0,
+        }
+        .check(r, &Default::default());
+        last = prep.last;
+        if !prep.issues.is_empty() {
+            println!("constraints preparation FAIL {}", prep.issues.join(", "));
+            return;
+        }
+    }
+    for (i, commands) in r.commands[prefix..].chunks_exact(size).enumerate() {
+        let origin = start + i as u32 * period;
+        let idx = prefix + i * size;
+        let used = consumed[idx..idx + size].iter().filter(|x| **x).count() as u64;
+        let check = crate::planning::Round {
+            commands,
+            origin,
+            boundary: origin + period,
+            suffix: format!("@{}", i + 1),
+            previous: last,
+            used,
+        }
+        .check(r, limits);
+        last = check.last;
+        let reasons = issues
+            .iter()
+            .chain(&check.issues)
+            .cloned()
+            .collect::<Vec<_>>();
+        if !reasons.is_empty() {
+            println!("constraints cycle={} FAIL {}", i + 1, reasons.join(", "));
+            break;
+        }
+        println!("constraints cycle={} PASS", i + 1);
+    }
 }

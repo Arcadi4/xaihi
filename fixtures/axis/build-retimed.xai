@@ -1,0 +1,16 @@
+xaihi 1
+pack chain-lab
+end 60
+init sp=0
+main A
+slot A lead level=90
+slot B link level=90
+slot C follow level=90
+slot D burst level=90 gear=battery
+enemy E1 dummy level=90
+
+C D at=0 id=burst_d
+M A at=6 id=main_m
+E B at=12 id=combo_b
+E C at=18 id=combo_c
+U D at=24 id=ult_d

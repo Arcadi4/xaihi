@@ -105,6 +105,7 @@ fn test_program(
         sets: Vec::new(),
         team_sp_max: None,
         team_sp_regen: None,
+        timeline: vec![],
         provenance: Vec::new(),
     }
 }

@@ -6,6 +6,8 @@ use xaihi_core::*;
 
 #[derive(clap::Args)]
 pub(super) struct Options {
+    #[command(flatten)]
+    pub limits: crate::planning::Limits,
     /// Compare complete ordered hit trace against a local reference
     #[arg(long,conflicts_with_all=["effects","cycles","timing"])]
     pub verify_hits: Option<std::path::PathBuf>,

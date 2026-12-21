@@ -2,9 +2,22 @@
 
 面向 Agent 的《明日方舟：终末地》排轴模拟器。给定构筑、初始资源和动作请求，xaihi 逐帧验证**动作能否执行、谁触发了连携、哪里错过了窗口**。玩家和 Agent 决定配队与策略，CLI 提供可复查的证据。
 
-当前为 Rust v1 core 基础版。可用合成数据验证通用机制，用佩丽卡单人参考输入研究时序。真实队伍的循环与伤害仍需客户端证据。
+当前支持用合成队伍验证配装、连携与多轮排轴，另提供佩丽卡单人参考包。[独立 Agent 盲测](fixtures/challenge/runs/1214-01/README.md)覆盖日常、极限和禁装三种合成场景。真实队伍的循环与伤害仍需客户端验证。
 
 [分析命令与效果定义](docs/analysis.md) · [开发计划与验收](docs/plan.md) · [设计契约](docs/design.md) · [Agent 使用指南](skills/xaihi/SKILL.md) · [参考数据的来源与限制](docs/data/perlica-r9.md)
+
+## 让 Agent 配队与排轴
+
+给 Agent [技能说明](skills/xaihi/SKILL.md)、可运行的 CLI、版本匹配的数据包，以及可用干员和装备件数。指定必带角色、初始资源、关卡限制和操作偏好。Agent 负责提出候选，工具复跑并报告不合条件的原因。数据不足时只给条件推演。
+
+```sh
+cargo build --release -p xaihi-cli
+target/release/xaihi data packs
+target/release/xaihi --pack chain-lab data pool --roster lead,link,follow,burst,steady --gear battery,plate
+target/release/xaihi evaluate --axis fixtures/axis/build-fast.xai --axis fixtures/axis/build-spaced.xai --axis fixtures/axis/build-retimed.xai --axis fixtures/axis/build-steady.xai --gear battery,plate --must lead,follow --actions M,C,E,U --min-combos 2 --min-gap 6 --deadline 38
+```
+
+四份合成轴同为 60 帧。fast 有同帧起手，spaced 拉开间隔后终结技错过增益。[retimed](fixtures/axis/build-retimed.xai) 将战技前置，在保留最小间隔时恢复终结技覆盖。[steady](fixtures/axis/build-steady.xai) 换用自回能队员，适用于没有 battery 的候选池。用 `analyze --axis 文件 --effects --focus ult_d --compact` 核查。PASS 只覆盖指定条件，不证明真实手操余量。省略库存参数表示不限制，明确无装备传 `--gear -`，多件同名装备重复写 ID。
 
 ## 从构筑到改轴
 
@@ -125,7 +138,7 @@ cargo run -p xaihi-cli -- --pack-dir fixtures/packs --pack perlica-r9 data show 
 - 最终 `.xpk` 数据包、真实数据导出/许可、Gate 0 仍未解决；`xaihi-pack` 的 `PackSource` 是后续替换的边界。
 - 内核只实现 `timeline` 时钟域；其他时钟域在加载时报不支持。伤害使用攻击 × 系数 × 可选暴击的玩具管线，不实现完整乘区。
 - 非主控 AI 普攻不建模；`M` 在本切片作为完整连段一次执行完，不建模输入缓冲、连招取消或原生 `X` 取消规则。
-- 当前装备支持静态攻击、冷却和按命中触发的持有者状态与回充。完整条件 DSL、套装、取消、时钟变化和完整伤害乘区尚未实现。循环目前采用整轴或指定命令开始的有限重放。
+- 当前装备支持静态攻击、冷却和按命中触发的持有者状态与回充。完整条件 DSL、套装、取消、角色独立时钟和完整伤害乘区尚未实现。循环目前采用整轴或指定命令开始的有限重放。
 
 ## 目录
 
@@ -135,3 +148,30 @@ cargo run -p xaihi-cli -- --pack-dir fixtures/packs --pack perlica-r9 data show 
 - `skills/xaihi/SKILL.md`：agent 的基础使用与读表说明。
 - `fixtures/packs`、`fixtures/axis`、`fixtures/expected`：输入层的数据包、轴和 golden（含合成与参考切片示例）。
 - `docs/data/perlica-r9.md`：佩丽卡参考切片的来源、换算假设和未建模项。
+
+
+## 配队与排轴验收
+
+[Agent 使用说明](skills/xaihi/SKILL.md) · [数据接入与时间段](docs/pack-guide.md) · [合成题面](fixtures/challenge/input/tasks.md)
+
+`evaluate` 的筛选条件也可直接用于 `analyze --timing` 和 `analyze --cycles`。前者在求余量前逐帧筛选，后者检查跨轮间隔与每轮完成情况。任一筛选条件都会启用完整性检查。无筛选条件时保留原行为。
+
+```sh
+cargo build --release --locked
+bash fixtures/challenge/check.sh
+bash fixtures/challenge/check.sh --stage
+```
+
+第一条脚本命令检查合成参考轴。第二条把二进制、Skill 和题面数据复制到新的临时目录，输出目录路径。盲测时仅向独立 Agent 提供该目录，在其中使用 `./xaihi --pack-dir input`。从仓库根目录运行 `bash fixtures/challenge/check.sh /绝对路径/答案目录` 复测提交。脚本只核对可模拟条件，人工另查等级、玩家解释、备选对比、冲突识别，记录调用数、改轴次数和误报。
+
+## 数据来源与致谢
+
+感谢 [AKEData](https://github.com/NagiYume/AKEDatabase) 提供公开的[数据接口](https://github.com/NagiYume/AKEDatabase/blob/main/DATA_API.md)。xaihi 是独立的非官方项目，模拟规则和结果由本项目负责。
+
+本项目的 [MIT 许可](LICENSE) 适用于 xaihi 自有代码。游戏配置、运行数据与图片的权利归鹰角网络及相关权利方所有，详见 [AKEData 免责声明](https://github.com/NagiYume/AKEDatabase#免责声明)。仓库不随附 AKEData 原始缓存或生成的数据包。
+
+### 刷新本地数据
+
+刷新需要 Python 3.11+ 和 curl。已有数据包的离线模拟只需要 xaihi。
+
+运行 `xaihi data refresh` 按上游目录将当前所需的原始 JSON 缓存在 `.xaihi/ake/`。用 `xaihi data refresh --offline` 离线校验。刷新不修改 TOML 或 .xai。运行 `python3 -B tools/ake/import_ake.py --offline` 生成本地目录和佩丽卡混合参考包。用 `--pack-dir target/ake/generated/packs` 选择生成包。目录收录范围大于当前可模拟范围，详见[导入步骤、字段映射与实测缺口](docs/data/akedata.md)。

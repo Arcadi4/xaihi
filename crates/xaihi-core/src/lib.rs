@@ -2,6 +2,7 @@ pub mod defs;
 pub mod event;
 pub mod ids;
 pub mod sim;
+pub mod timeline;
 
 pub use defs::*;
 pub use event::*;

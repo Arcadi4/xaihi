@@ -1,0 +1,19 @@
+schema = 1
+pack_id = "minimal-example"
+provenance = ["Synthetic schema example"]
+fps = 30
+
+[[operators]]
+id = "alpha"
+name = "Alpha"
+attack = 100.0
+
+[[operators.actions]]
+code = "C"
+segments = [{ duration = 1 }]
+
+[[enemies]]
+id = "dummy"
+name = "Dummy"
+hp = 10.0
+poise = 10.0

@@ -49,6 +49,7 @@ impl CommandCode {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum BlockReason {
+    InputLocked { until: Frame },
     NotMain { main: SlotId },
     ActorBusy { action: ActionCode, until: Frame },
     OnCooldown { action: ActionCode, ready_at: Frame },

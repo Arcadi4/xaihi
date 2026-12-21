@@ -13,7 +13,7 @@ pub(crate) fn gear_rule(p: &Program, gear: &GearDef) -> String {
         .requires_status
         .and_then(|id| p.status(id))
         .map_or("-", |s| s.id.as_str());
-    let warning = if d.max_stacks > 1 && t.cooldown >= d.duration_frames {
+    let warning = if p.timeline.is_empty() && d.max_stacks > 1 && t.cooldown >= d.duration_frames {
         " (cannot self-stack before expiry)"
     } else {
         ""
@@ -74,6 +74,7 @@ pub(crate) fn render(
                 target,
                 status,
                 kind,
+                stacks_before,
                 stacks_after,
                 expires_at,
                 source_command,
@@ -86,7 +87,18 @@ pub(crate) fn render(
                 if let Some(gear) = source_gear {
                     write!(source, "/{}", p.gear(*gear).unwrap().id).unwrap();
                 }
-                if !compact {
+                if *kind == StatusChangeKind::Consumed {
+                    let label = crate::common::status_target_label(result, *target);
+                    writeln!(
+                        out,
+                        "f{} #{} {label} {} consumer={source} consumed={} remaining={stacks_after}",
+                        e.frame,
+                        e.seq,
+                        p.status(*status).unwrap().id,
+                        stacks_before - stacks_after
+                    )
+                    .unwrap();
+                } else if !compact {
                     let label = crate::common::status_target_label(result, *target);
                     writeln!(
                     out,
@@ -103,9 +115,30 @@ pub(crate) fn render(
                         sources.remove(&(*slot, *status));
                         removed.insert((*slot, *status), (e.frame, *kind));
                     } else {
+                        if *kind == StatusChangeKind::Consumed {
+                            continue;
+                        }
                         sources.insert((*slot, *status), source);
                     }
                 }
+            }
+            EventKind::ReactionTriggered {
+                reaction,
+                tag,
+                consumed,
+                result_status,
+                result_stacks,
+                ..
+            } => {
+                writeln!(
+                    out,
+                    "f{} #{} reaction={} tag={tag} used={consumed} result={}x{result_stacks}",
+                    e.frame,
+                    e.seq,
+                    p.reactions[reaction.0].id,
+                    p.status(*result_status).unwrap().id
+                )
+                .unwrap();
             }
             EventKind::Hit {
                 slot,

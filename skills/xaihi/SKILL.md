@@ -1,9 +1,31 @@
 ---
 name: xaihi
-description: 使用 xaihi CLI 读取本地数据包、校验 .xai 排轴、模拟并解释帧级结果（当前为 v1 core 基础版）。
+description: 根据玩家干员、装备库存和操作偏好，使用 xaihi CLI 筛选队伍、配装、生成并验证终末地战斗轴，比较连携、增益、循环和操作余量。
 ---
 
-# xaihi 基础使用说明
+# xaihi 配队与排轴
+
+接到需求后直接完成选人、配装、写轴、复跑与交付。玩家不需要写 CLI 参数。技能文件负责工作流，执行环境还需要 xaihi 可执行文件及对应版本的数据包。
+
+## 从玩家条件到可用轴
+
+1. **确认环境**。运行 `xaihi data packs`。若 CLI 不在 PATH，仓库内可用 `cargo build --release -p xaihi-cli` 后调用 `target/release/xaihi`。外部包用 `--pack-dir DIR`。用 `--pack ID data find 名字` 对齐 ID，检查来源和缺失机制。缺必要数据就列出缺口，不混包、不补造真实数值。不要把合成结果交给玩家当实战推荐。
+2. **整理条件**。区分必带、禁用、可借、装备件数、初始资源、目标、时限、是否要求循环，以及玩家能否接受同帧操作、频繁切换或精确输入。只追问会改变方案的缺失条件。未知库存时标明假设，不能保证玩家拥有。等级、武器、潜能、敌方机制和关卡限制若无法表达，明确标记为未验证。
+3. **构造候选**。用 `xaihi --pack ID data pool --roster op1,op2,op3,op4 --gear g1,g2` 查看全队动作、可能的触发者和装备。省略列表表示不限制，明确无装备传 `--gear -`。从必带或核心爆发倒推窗口来源、主控终结一击、回充与空位。possible 仅表示来源动作有对应命中，互相等待的连携无法自行启动。核对 `data show operator` 的命中偏移和 `data show gear` 的触发者、持有者、内置冷却和持续时间。优先解决能量、冷却与断链，再比较增益。
+4. **写少量有差异的候选轴**。条件允许时写至少两套，例如回充装备与自回能队员。用下文语法保存到独立 .xai 文件，保持相同目标、结束帧、初始资源和稳定的显式命令 ID。按命中而非起手对齐 Buff。不要强塞无收益动作。先用 when=ready 找合法时点，交付前把玩家需要手动按的动作落为 at 并重新运行。
+5. **统一验收**。用 `evaluate` 逐行淘汰 FAIL。硬条件优先，先修首个失败再复测。退出码为零只表示完成计算。PASS 只覆盖已声明约束和已建模规则。核对是否有用空槽、漏写输出动作或虚设初始资源换来的表面通过。不同队伍或装备比较用 evaluate，同构筑改时机用 diff。
+6. **按玩家目标选择**。日常偏好少切换、分散操作、宽容错和多轮稳定。极限偏好关键命中覆盖和更短完成时间，保留代价和备选。合约逐条列出限制与可验证性，缺少敌人或特殊规则时只能做条件推演。具体阈值来自玩家或注明为试算假设。不要把场景名称当成固定难度档。对候选复跑 cycles、effects、timing，不能把单变量余量相加当作全队容错。
+7. **交付**。给出首选和替代方案、每槽职责与装备数量、初始条件、按秒和帧排列的玩家按键表、同帧顺序、循环入口和断轴补救。附可复跑 .xai 文件、验证轮数、关键增益覆盖、最窄已测余量、取舍及未验证项。使用包内 FPS 换算，避免把简化伤害宣布为实战最优。
+
+## 比较命令示例（仅合成教学）
+
+```sh
+xaihi evaluate --axis fixtures/axis/build-fast.xai --axis fixtures/axis/build-spaced.xai --axis fixtures/axis/build-steady.xai --axis fixtures/axis/build-retimed.xai --roster lead,link,follow,burst,steady --gear battery,plate --must lead,follow --actions M,C,E,U --require ult_d --min-combos 2 --min-gap 6 --max-inputs 5 --max-switches 0 --deadline 38
+```
+
+装备列表按件数扣减，多个副本重复写 ID。不同方案独立使用同一份库存。每个候选内干员 ID 不可重复。actions 要求各动作至少一次成功，require 检查命令 ID，min-combos 统计被消耗的条件窗口。min-gap 是所有受理起手间最小帧差，含切人、自动等待与并发；同帧为 0。它不能证明手动操作容错。deadline 允许动作恰好在该边界结束。比较时保持同包、同敌人、同轴长及每槽初始能量一致。
+
+这个例子中，fast 有同帧操作。spaced 符合间隔但大招命中时增益已过期。retimed 把 D 的战技前置，保留 6 帧间隔，大招重新获得增益。若没有 battery，steady 通过自身战技回能，配 plate 仍能完成。遇到间隔冲突时尝试重排独立动作，并重新验证后续命中。
 
 ## 快速决策
 
@@ -12,11 +34,14 @@ description: 使用 xaihi CLI 读取本地数据包、校验 .xai 排轴、模�
 - 修改后用 `diff --old before.xai --new after.xai`。用 `--details` 查看逐事件差异。保持显式 ID 与构筑、初始资源、结束帧一致。
 - 循环用 `analyze --axis run.xai --cycles 5`。可用 `--repeat-from ID` 指定重复起点。核对跨轮冷却、溢出和首次偏离，禁止以有限成功证明无限可持续。
 - 帧余量用 `analyze --axis run.xai --timing m2 --range 467..601 --goal e2=706 --complete`。替换 ID 和目标，范围含两端，至多 4096 点。加 `--buff STATUS` 要求目标每段命中读取该修正。加 `--robust` 求已测范围内最大对称余量，只报告已测区间。
+- 把 evaluate 的库存、动作和操作条件原样传给 timing 与 cycles。有任一筛选条件时也检查全部指令完成。例 `xaihi analyze --axis run.xai --timing combo_c --range 17..19 --goal ult_d=24 --buff pulse --min-gap 6 --min-combos 2 --robust`。只报告连续通过区间。未传条件的扫描不能替代筛选。
+- cycles 每轮单独核对动作、指令 ID、连携数、输入次数、切换数及相对截止帧。间隔跨轮计算。带准备段时先查 preparation FAIL，准备段只检查完成，重复段用原 ID。例 `xaihi analyze --axis run.xai --cycles 3 --min-gap 6 --deadline 32`。确认最后一轮 constraints PASS，再看首次偏离。单轴增益覆盖仍需 effects 验证。
+- data pool 列出的 absolute 区间按全局帧生效，不随循环或移轴平移。锁定期间 at 请求会被拒绝，when=ready 继续等候。查看 effects 的 consumer、consumed、remaining 区分消耗和施加。
 - 对照本地记录用 `analyze --axis run.xai --verify-hits reference.hits`。要求同包、同帧率、完整顺序和期望值口径。详细示例见仓库 docs/analysis.md。
 
 ## 先看边界
 
-- 当前仓库带三个开发包，包括 `effect-lab`（合成装备与命中测试）、`synthetic-core`（纯合成夹具）和 `perlica-r9`（佩丽卡单干员参考切片）。数据和示例都只是输入，不是方法；也不是最终数据包或游戏真值。
+- 当前仓库带四个开发包，包括 `chain-lab`（四槽连携与配装）、 `effect-lab`（合成装备与命中测试）、`synthetic-core`（纯合成夹具）和 `perlica-r9`（佩丽卡单干员参考切片）。数据和示例都只是输入，不是方法；也不是最终数据包或游戏真值。
 - 核心代码只保留通用方法（帧模拟、触发原语、数据加载、校验和输出投影）；干员/装备/队伍数值和推荐、示例轴、golden、来源说明都在输入层。新增数据优先只加输入文件，只有缺通用机制才改代码并补合成测试。
 - `perlica-r9` 目前用于动作时限、冷却、原始伤害、SP 上限/固定周期回复、连携窗口和基础终结技能量回充的参考；异常附着、充能效率/特殊充能、SP 暂停/修正、武器装备和天赋潜能未建模，详见 `docs/data/perlica-r9.md`。动作的 `note`/`requires` 会显示限制和触发条件，看到未建模警告时不要把它当成已生效规则。
 - 干员/装备/敌人/技能的具体事实必须从数据包和 CLI 输出读取，不要用模型记忆补数值。
@@ -112,8 +137,8 @@ X B at=55 id=x_b
 
 ## 当前未支持或只是近似的机制
 
-- 技能变体/强化形态、任意条件表达式、非命中类装备触发、起手后的冷却变化/重置。
-- 其他连携触发条件、连携队列顺序/时停、窗口刷新与冷却交互、SP 回复暂停/修正和返还、充能效率/特殊充能，以及能量获取的客户端触发点差异。
+- 技能变体/强化形态、任意条件表达式、非命中类装备触发、事件触发的冷却变速或重置。
+- 其他连携触发条件、客户端连携队列顺序和局部时停、窗口刷新与冷却交互、SP 回复暂停/修正和返还、充能效率/特殊充能，以及能量获取的客户端触发点差异。
 - 输入缓冲、取消窗口、连招取消、重击/闪避 offset、原生 `X` 的受理/打断规则。
 - 完整属性/伤害公式、完整乘区、攻击/防御/元素抗性等真实公式。
 - 非主控 AI 普攻及其资源/附着/触发；多目标、范围、站位、敌人主动行为。
@@ -121,3 +146,9 @@ X B at=55 id=x_b
 - 非 `timeline` 时钟域、等级/属性成长、完整装备词条。
 - 循环语法、自动求解/最优排轴、批量队伍/构筑比较、玩家库存校验。
 - 真实游戏数据和正式 `.xpk` 数据包尚未接入；数据包加载失败时不要伪造数据。
+
+## 使用 AKEData 生成包时
+
+更新数据用 `xaihi data refresh`，默认跟随最新版本，缓存原始 JSON 到工作目录的 .xaihi/ake。仅核验缓存用 `xaihi data refresh --offline`。刷新不会替换模拟包。需要重建时，在项目根目录执行 `python3 -B tools/ake/import_ake.py --offline`，再用 `--pack-dir target/ake/generated/packs` 指定生成包。刷新与导入须使用相同版本和配置。
+
+若提供 catalog.json，可以按名称、技能组与装备 ID 筛候选。先用指定 --pack-dir 的 data pool 核对可模拟对象。目录收录不保证动作、天赋或装备效果已实现。用 report.json 标注版本、技能等级与模板假设。durationFrame 和 exclusiveFrame 不可直接替代实际起手占用，展示倍率不能直接当作每击倍率。

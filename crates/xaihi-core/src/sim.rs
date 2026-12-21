@@ -556,6 +556,13 @@ impl<'a> Simulation<'a> {
         Ok(result)
     }
 
+    fn cooldown_end(&self, frame: Frame, duration: u32) -> Result<Frame, SimError> {
+        crate::timeline::deadline(&self.program.timeline, frame.0, duration, |i| {
+            i.cooldown_percent
+        })
+        .map(Frame)
+        .ok_or_else(|| SimError::new("cooldown exceeds frame range"))
+    }
     fn phase_clock(&mut self, frame: Frame) {
         for index in 0..SLOT_COUNT {
             let slot = SlotId(index as u8);

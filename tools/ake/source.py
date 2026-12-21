@@ -1,0 +1,132 @@
+"""Versioned TableCfg and separately revisioned shared assets from AKEData."""
+import hashlib
+import json
+import os
+import tempfile
+import subprocess
+from pathlib import Path
+from urllib.parse import quote
+
+BASE = "https://data.akedata.wiki/"
+
+
+def save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(data)
+    os.replace(tmp.name, path)
+
+
+def fetch(path):
+    result = subprocess.run(
+        ["curl", "-q", "--fail", "--silent", "--show-error", "--location",
+         "--proto", "=https", "--max-time", "90", "--retry", "2", BASE + quote(path)],
+        stdout=subprocess.PIPE,
+    )
+    if result.returncode:
+        raise OSError(f"cannot download {path} (curl {result.returncode})")
+    return result.stdout
+
+
+def select(manifest, index, version=None):
+    if manifest["schemaVersion"] != 1 or index["schemaVersion"] != 2:
+        raise ValueError("unsupported AKEData manifest/index schema")
+    key = version or manifest["latest"]
+    roots = [v["tableCfgPath"] for v in manifest["versions"] if v["id"] == key]
+    tables = index["tableCfgData"]["versions"][key]
+    if roots != [tables["root"]]:
+        raise ValueError(f"inconsistent TableCfg root for {key}")
+    return key, tables, index["datasets"]["json"]
+
+
+class Source:
+    def __init__(self, cache, version, offline):
+        self.cache = cache
+        self.offline = offline
+        self.used = {}
+        self.downloaded = 0
+        self.pending = {}
+        paths = [cache / name for name in ("manifest.json", "asset-sync-index.json")]
+        raw = [p.read_bytes() if offline else fetch(p.name) for p in paths]
+        manifest, index = map(json.loads, raw)
+        self.version, self.tables, self.assets = select(manifest, index, version)
+        self.revision = index["revision"]
+        self.metadata = dict(zip(paths, raw))
+
+    def commit(self):
+        """Publish only after every requested file passed verification."""
+        if not self.offline:
+            for path, data in self.pending.items():
+                save(path, data)
+            for path, data in self.metadata.items():
+                save(path, data)
+            self.pending.clear()
+
+    def read(self, name, *, asset=False):
+        dataset = self.assets if asset else self.tables
+        record = dataset["files"][name]
+        relative = dataset["root"] + "/" + name
+        if "\\" in relative or any(s in ("", ".", "..") for s in relative.split("/")):
+            raise ValueError(f"invalid asset path {relative}")
+        if not asset and record["version"] != self.version:
+            raise ValueError(f"wrong table version for {relative}")
+        path = self.cache / relative
+        if not path.resolve().is_relative_to(self.cache.resolve()):
+            raise ValueError("asset outside cache")
+        def matches(data):
+            return len(data) == record["size"] and hashlib.md5(data, usedforsecurity=False).hexdigest() == record["md5"]
+
+        data = self.pending.get(path)
+        if data is None:
+            data = path.read_bytes() if path.is_file() else b""
+        if not matches(data):
+            if self.offline:
+                raise ValueError(f"missing or stale cache: {relative}")
+            data = fetch(relative)
+            if not matches(data):
+                raise ValueError(f"size or MD5 mismatch: {relative}")
+            self.pending[path] = data
+            self.downloaded += 1
+        self.used[relative] = record["md5"]
+        return json.loads(data)
+
+
+TABLES = ("CharGrowthTable", "CharacterTable", "SkillPatchTable", "I18nTextTable_CN",
+          "ItemTable", "WeaponBasicTable", "EquipTable", "EquipSuitTable")
+
+
+def refresh(source, profile):
+    for table in TABLES:
+        source.read(table + ".json")
+    for spec in profile["operators"].values():
+        for code in ("M", "C", "E", "U"):
+            for skill in spec.get(code, []):
+                source.read(f"SkillData/{skill}.json", asset=True)
+        for buff in spec.get("buffs", []):
+            source.read(f"BuffData/{buff}.json", asset=True)
+    source.commit()
+
+
+if __name__ == "__main__":
+    import argparse
+    import tomllib
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cache", type=Path, default=Path(".xaihi/ake"))
+    parser.add_argument("--version")
+    parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--profile", type=Path)
+    args = parser.parse_args()
+    try:
+        text = os.environ.get("XAIHI_DEFAULT_PROFILE")
+        if args.profile:
+            text = args.profile.read_text()
+        elif text is None:
+            text = Path(__file__).with_name("perlica.toml").read_text()
+        profile = tomllib.loads(text)
+        source = Source(args.cache, args.version or profile.get("version"), args.offline)
+        refresh(source, profile)
+        print(f"AKEData version={source.version} shared={source.revision} "
+              f"verified={len(source.used)} downloaded={source.downloaded} cache={args.cache}")
+    except (KeyError, ValueError, TypeError, OSError) as error:
+        parser.error(str(error))

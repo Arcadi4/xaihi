@@ -1,0 +1,16 @@
+xaihi 1
+pack orbit
+end 40
+init sp=0 A.energy=0 B.energy=0 C.energy=0 D.energy=0
+main A
+slot A arc level=90
+slot B coil level=90
+slot C echo level=90
+slot D nova level=90 gear=cell,ring
+enemy E1 target level=90
+
+M A at=0 id=m
+E B at=8 id=coil_e
+C D at=12 id=nova_c
+E C at=16 id=echo_e
+U D at=20 id=burst

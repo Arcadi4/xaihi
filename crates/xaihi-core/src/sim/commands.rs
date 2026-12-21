@@ -121,7 +121,7 @@ impl Simulation<'_> {
                 let cooldown_frames = cooldown.base_frames;
                 let delta = cooldown.delta_frames;
                 let cooldown_duration = cooldown.effective_frames;
-                let cooldown_ready = frame + cooldown_duration;
+                let cooldown_ready = self.cooldown_end(frame, cooldown_duration)?;
                 let action_end = frame + total_duration;
                 let segment_end = frame + first_segment_duration;
 
