@@ -60,6 +60,31 @@ class SnapshotTests(unittest.TestCase):
             db.commit()
         self.assertIn("invalid XAIP", self.cli("data", "pool", success=False))
 
+    def test_physical_chain_threshold(self):
+        # Stand in for the two rank patches without requiring a network or cache.
+        folder = ROOT / "fixtures/physical"
+        pack = tomllib.loads((folder / "template.toml").read_text())
+        for actor in pack["operators"]:
+            actor["name"] = actor["id"]
+            action = actor["actions"][0]
+            action["cooldown_frames"] = 0
+            action["segments"][0]["hits"][0]["coeff"] = 1.0
+        pack["operators"][0]["actions"][0]["cost_sp"] = 100
+        combo = pack["operators"][1]["actions"][0]
+        write_bundle(self.bundle, self.report, {}, self.rows, [pack])
+        pool = self.cli("data", "pool")
+        self.assertIn("possible=chen.C", pool)
+        self.assertIn("consume-enemy=BREACH", pool)
+        axis = folder / "chain.xai"
+        short = self.bundle.with_suffix(".xai")
+        short.write_text("".join(line for line in axis.read_text().splitlines(True) if "lift4" not in line))
+        self.assertIn("opened=1 refreshed=0 consumed=1", self.cli("analyze", "--axis", axis, "--compact"))
+        self.assertIn("never-ready=1", self.cli("analyze", "--axis", short, "--compact"))
+        for count in (0, 5):
+            combo["trigger_stacks"] = count
+            write_bundle(self.bundle, self.report, {}, self.rows, [pack])
+            self.assertIn("invalid stack threshold", self.cli("data", "pool", success=False))
+
     def test_evidence_is_optional_and_read_only(self):
         self.assertIn("no evidence", self.cli("data", "evidence", success=False))
         entry = dict(evidenceOnly=True, status="notIndexed")

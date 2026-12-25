@@ -1,0 +1,10 @@
+template = "../../fixtures/physical/template.toml"
+rank = 9
+
+[operators.chen]
+id = "chr_0005_chen"
+C = ["chr_0005_chen_normal_skill"]
+
+[operators.dapan]
+id = "chr_0018_dapan"
+E = ["chr_0018_dapan_combo_skill"]

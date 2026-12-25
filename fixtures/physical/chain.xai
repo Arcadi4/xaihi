@@ -1,0 +1,14 @@
+xaihi 1
+pack physical-r9
+end 500
+init sp=300
+main A
+slot A chen level=90
+slot B dapan level=90
+enemy E1 dummy level=90
+
+C A at=0 id=lift1
+C A at=125 id=lift2
+C A at=250 id=lift3
+C A at=375 id=lift4
+E B when=ready id=smash

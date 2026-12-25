@@ -2,7 +2,7 @@
 
 面向 Agent 的《明日方舟：终末地》排轴模拟器。给定构筑、初始资源和动作请求，xaihi 逐帧验证**动作能否执行、谁触发了连携、哪里错过了窗口**。玩家和 Agent 决定配队与策略，CLI 提供可复查的证据。
 
-当前支持用合成队伍验证配装、连携与多轮排轴，另提供佩丽卡单人参考包。[独立 Agent 盲测](fixtures/challenge/runs/1214-01/README.md)覆盖日常、极限和禁装三种合成场景。真实队伍的循环与伤害仍需客户端验证。
+当前支持用合成队伍验证配装、连携与多轮排轴，另提供[陈千语与大潘的破防连携案例](#破防连携)和佩丽卡单人参考包。[独立 Agent 盲测](fixtures/challenge/runs/1214-01/README.md)覆盖日常、极限和禁装三种合成场景。真实队伍的循环与伤害仍需客户端验证。
 
 [分析命令与效果定义](docs/analysis.md) · [开发计划与验收](docs/plan.md) · [设计契约](docs/design.md) · [Agent 使用指南](skills/xaihi/SKILL.md) · [参考数据的来源与限制](docs/data/perlica-r9.md)
 
@@ -21,6 +21,21 @@ target/release/xaihi --bundle "$bundle" simulate --axis fixtures/axis/perlica-ba
 ```
 
 `--bundle` 由 Rust 直接读取，运行时无需 Python 或网络。图鉴覆盖面大于可模拟范围，默认构建只提供佩丽卡参考模拟。旧版 TOML 目录和 `.xai` 仍可直接使用。详见 [XAIP 格式与性能测量](docs/xaip.md)。
+
+### 破防连携
+
+已有两名干员的 SkillData 缓存时，可单独构建[双人案例](fixtures/physical/chain.xai)。省略 `--offline` 可在刷新时补齐缓存。
+
+```sh
+python3 -B tools/ake/import_ake.py --offline --profile tools/ake/physical.toml --out target/ake/physical
+bundle=target/ake/physical/endfield.xaip
+target/release/xaihi --bundle "$bundle" data pool
+target/release/xaihi --bundle "$bundle" analyze --axis fixtures/physical/chain.xai --compact
+```
+
+在这份轴里，陈千语第四次战技于第 388 帧叠满破防，大潘第 389 帧起手，第 412 帧命中并清空四层。删去 `lift4` 后，连携一直未就绪。
+
+AKEData 提供技能等级 9 的倍率、失衡值、消耗和冷却。[模板](fixtures/physical/template.toml)以 DamageAction 起点和 exclusiveFrame 近似命中与占用，假设每次上挑叠一层、破防持续 450 帧、连携窗口 150 帧、猛击清空破防。攻击力统一设为 100，未计算额外猛击伤害或能量。此例仅验证触发顺序。
 
 ## 让 Agent 配队与排轴
 
@@ -114,7 +129,7 @@ done
 ## 核心能力与验收
 
 - [合成验收轴](fixtures/axis/acceptance.xai) 对应设计 §2.5，覆盖逐角色队列、主控切换、跨槽并发、多段命中、持续效果、固定反应、装备冷却和无法满足的请求。木桩记录生命、失衡与破防。
-- 数据包可声明主控终结一击（`main_final_strike`）或队友连携命中（`ally_combo_hit`）开启窗口。`data show` 和 `inspect` 展示包内来源说明。
+- 数据包可声明主控终结一击（`main_final_strike`）、队友连携命中（`ally_combo_hit`）或直接命中使敌方状态达到指定层数（`enemy_stacks_reached`）开启窗口。`data show` 和 `inspect` 展示包内来源说明。
 - `simulate` 默认输出逐帧轨道表，可选摘要、报告和帧范围。相同输入和随机条件下可重复运行，轨道、解释和分析共用语义事件。
 - 装备有效攻击按 `(基础攻击 + Σ attack_flat) × (1 + Σ attack_percent)` 计算。`equip preview` 比较替换前后的攻击和冷却，暂不计算套装效果。
 
