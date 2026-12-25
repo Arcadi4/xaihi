@@ -159,7 +159,7 @@ pub(crate) struct Evaluation {
 
 mod limits;
 use limits::Check;
-pub(crate) use limits::{Limits, Round};
+pub(crate) use limits::{Limits, Round, RoundLimits};
 
 fn assess(input: &SimInput<'_>, r: &SimResult, o: &Limits) -> String {
     let (build, mut issues) = o.build(input);

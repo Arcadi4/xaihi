@@ -9,6 +9,7 @@ mod inspect;
 mod planning;
 mod refresh;
 mod render;
+mod review;
 mod roster;
 mod xai;
 
@@ -29,7 +30,7 @@ use crate::xai::{
 #[command(
     name = "xaihi",
     version,
-    about = "Agent-facing frame simulator for a synthetic v1 core"
+    about = "Offline team planning, frame simulation and rotation review for agents"
 )]
 struct Cli {
     /// Directory containing dev TOML packs (default: $XAIHI_PACK_DIR or fixtures/packs)
@@ -52,6 +53,8 @@ struct Cli {
 enum Command {
     /// Print the offline equipment, rotation and simulation guide
     Guide,
+    /// Check per-round constraints on a native axis or an external battle report
+    Review(review::Options),
     /// Replay candidate teams and loadouts under common constraints
     Evaluate(planning::Evaluation),
     /// Query local packs or refresh the AKEData raw cache
@@ -255,6 +258,7 @@ fn run(cli: &Cli) -> Result<(), Failure> {
             print!("{}", include_str!("../../../skills/xaihi/rotation.md"));
             Ok(())
         }
+        Command::Review(opts) => review::run(cli, opts),
         Command::Evaluate(opts) => planning::evaluate(cli, opts),
         Command::Data { command } => run_data(cli, command),
         Command::Equip { command } => run_equip(cli, command),

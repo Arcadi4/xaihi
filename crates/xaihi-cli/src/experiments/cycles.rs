@@ -1,10 +1,17 @@
 use super::*;
-pub(crate) fn cycles(
-    mut input: SimInput<'_>,
+pub(crate) struct CycleRun {
+    pub result: SimResult,
+    prefix: usize,
+    start: u32,
+    period: u32,
+    size: usize,
+}
+
+pub(crate) fn run_cycles(
+    input: &mut SimInput<'_>,
     n: u32,
     repeat_from: Option<&str>,
-    limits: &crate::planning::Limits,
-) -> Result<(), Failure> {
+) -> Result<CycleRun, Failure> {
     let period = input.end_frame.0;
     if !(2..=100).contains(&n) || input.commands.is_empty() {
         return Err(Failure::input(
@@ -51,10 +58,32 @@ pub(crate) fn cycles(
             input.commands.push(c);
         }
     }
-    let r = run_scheduled(&input, releases, |f| {
+    let r = run_scheduled(input, releases, |f| {
         f.0 + 1 >= start && (f.0 + 1 - start).is_multiple_of(period)
     })
     .map_err(|e| Failure::internal(e.to_string()))?;
+    Ok(CycleRun {
+        result: r,
+        prefix,
+        start,
+        period,
+        size: template.len(),
+    })
+}
+
+pub(crate) fn cycles(
+    mut input: SimInput<'_>,
+    n: u32,
+    repeat_from: Option<&str>,
+    limits: &crate::planning::Limits,
+) -> Result<(), Failure> {
+    let CycleRun {
+        result: r,
+        prefix,
+        start,
+        period,
+        size,
+    } = run_cycles(&mut input, n, repeat_from)?;
     println!(
         "pack={} expected prep={start} period={period} rounds={n} continuous queues; finite observation only",
         input.program.pack_id
@@ -82,7 +111,7 @@ pub(crate) fn cycles(
         }
     }
     if limits.active() {
-        report_limits(&input, &r, limits, prefix, start, period, template.len());
+        report_limits(&input, &r, limits, prefix, start, period, size);
     }
     let initial = previous;
     let mut always_decreasing = true;
@@ -143,8 +172,8 @@ pub(crate) fn cycles(
                 st.expires_at.0.saturating_sub(end)
             );
         }
-        for j in 0..template.len() {
-            let c = &r.commands[prefix + i * template.len() + j];
+        for j in 0..size {
+            let c = &r.commands[prefix + i * size + j];
             if !finished(&c.outcome, Frame(end)) {
                 if matches!(
                     c.outcome,
@@ -176,7 +205,12 @@ pub(crate) fn cycles(
         "variable"
     };
     println!("SP trend={trend} final unresolved repeated requests={pending}");
-    println!("first-start-shift={} first-failure-in-declaration-order={} sp-net={:+} sustainability=unproven",first_shift.as_deref().unwrap_or("none"),first_failure.as_deref().unwrap_or("none"),previous-initial);
+    println!(
+        "first-start-shift={} first-failure-in-declaration-order={} sp-net={:+} sustainability=unproven",
+        first_shift.as_deref().unwrap_or("none"),
+        first_failure.as_deref().unwrap_or("none"),
+        previous - initial
+    );
     Ok(())
 }
 

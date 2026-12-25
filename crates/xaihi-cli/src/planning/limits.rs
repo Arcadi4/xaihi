@@ -13,24 +13,56 @@ pub(crate) struct Limits {
     /// Required action codes (comma separated, e.g. M,C,E,U)
     #[arg(long, value_delimiter = ',')]
     actions: Vec<String>,
-    /// Minimum number of consumed combo windows
-    #[arg(long)]
-    min_combos: Option<u64>,
-    /// Maximum main switches
-    #[arg(long)]
-    max_switches: Option<usize>,
+    #[command(flatten)]
+    rounds: RoundLimits,
     /// Required command IDs
     #[arg(long, value_delimiter = ',')]
     require: Vec<String>,
     /// Minimum spacing between accepted starts across all slots, in frames
     #[arg(long)]
     min_gap: Option<u32>,
-    /// Maximum requests, including switches
-    #[arg(long)]
-    max_inputs: Option<usize>,
     /// Latest allowed action end, exclusive boundary
     #[arg(long)]
     deadline: Option<u32>,
+}
+
+#[derive(clap::Args, Default, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RoundLimits {
+    /// Minimum number of consumed combo windows
+    #[arg(long)]
+    min_combos: Option<u64>,
+    /// Maximum main switches
+    #[arg(long)]
+    max_switches: Option<usize>,
+    /// Maximum planned inputs, including explicit switch commands
+    #[arg(long)]
+    max_inputs: Option<usize>,
+}
+
+impl RoundLimits {
+    pub(crate) fn check(
+        &self,
+        planned: usize,
+        combos: u64,
+        switches: Option<usize>,
+    ) -> Vec<String> {
+        let mut issues = Vec::new();
+        if let Some(max) = self.max_switches {
+            match switches {
+                None => issues.push("switch count unavailable".into()),
+                Some(n) if n > max => issues.push("switch count".into()),
+                _ => {}
+            }
+        }
+        if self.max_inputs.is_some_and(|limit| planned > limit) {
+            issues.push("input count".into());
+        }
+        if self.min_combos.is_some_and(|n| combos < n) {
+            issues.push("insufficient combos".into());
+        }
+        issues
+    }
 }
 
 impl Limits {
@@ -147,9 +179,6 @@ impl<'a> Round<'a> {
             .iter()
             .filter(|c| c.code == CommandCode::Switch)
             .count();
-        if o.max_switches.is_some_and(|n| switches > n) {
-            issues.push("switch count".into());
-        }
         let mut starts: Vec<_> = previous.into_iter().map(|f| (f, "previous")).collect();
         let mut finish = 0;
         for c in commands {
@@ -182,13 +211,7 @@ impl<'a> Round<'a> {
         if commands.is_empty() {
             issues.push("empty rotation".into());
         }
-        if o.max_inputs.is_some_and(|limit| commands.len() > limit) {
-            issues.push("input count".into());
-        }
-
-        if o.min_combos.is_some_and(|n| used < n) {
-            issues.push("insufficient combos".into());
-        }
+        issues.extend(o.rounds.check(commands.len(), used, Some(switches)));
         Check {
             issues,
             last: starts.last().map(|s| s.0),

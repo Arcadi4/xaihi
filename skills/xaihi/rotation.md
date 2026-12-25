@@ -1,5 +1,11 @@
 # xaihi 配装与战斗轴指南
 
+## 先按证据选入口
+
+- 已有可选适配器的 `loop.mjs` 报告或成功的 `search.mjs` 报告，用 `xaihi review endaxis --report 文件`，不需要数据包和外部代码。可编辑项目、配队单、试插对比表不能当作复跑报告。需要重新生成报告时，只在有权使用的可信环境中按仓库 `tools/endaxis/README.md` 运行。不要自动下载、打包或分发 Endaxis。
+- 已有原生数据包和 `.xai` 时，用 `xaihi review native --axis 文件 --cycles 3` 连续验证。需要解释失败、实验规则、核对命中时的 Buff 或测试定帧偏移时，用下文原生命令。
+- 两者均可按每轮要求加 `--min-combos 2 --max-inputs 15 --max-switches 0`，要求技力不下降再加 `--no-sp-loss`，逐轮详情用 `--rounds`。阈值由玩家目标决定。读 `origin` 确认证据，`executionOk` 是执行检查，`ok` 还要求满足约束。失败看 `firstProblem` 与 `violations`。旧报告缺失的切人次数是未知。不要把两边的伤害、帧号或包内特殊规则互相套用。
+
 ## 玩家还要求配装、排轴或模拟时
 
 仅要求配装时检查装备库存与效果，给出取舍后结束。需要战斗轴时再走下列流程。玩家不需要写 CLI 参数。

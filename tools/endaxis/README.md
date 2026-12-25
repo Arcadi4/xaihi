@@ -2,6 +2,8 @@
 
 把转换后的项目 JSON 交给玩家，在 Endaxis 的项目导入界面选择该文件即可。原始 `xaihi.team.v1` 配队单、HTML 手册、`.xai` 模拟轴各自保留。转换单向进行。
 
+这些脚本是 xaihi 的可选本地适配器，会执行 `--source` 指定目录中的代码。仅在有权使用的可信环境中运行。上游公开仓库未见明确的第三方再分发许可，详见[核对记录](../../docs/backends.md#endaxis-许可与集成边界)。已有战斗报告时，直接用 `xaihi review endaxis --report report.json`，无需准备上游环境。
+
 ## 转换
 
 准备 Bun 和一个受信任的本地 [Endaxis 源码目录](https://github.com/Lieyuan621/Endaxis/tree/8da86c21f528c941fd6db22db1044ba19f884a18)。转换会在本机执行该目录中的 TypeScript，路径应由使用者指定。无需运行前端、上传队伍或安装 Endaxis 的 UI 依赖。下面的输入对应[米米诺示例](../../README.md#让-agent-记住名单导出配队单)，先将示例的输出名改为 `team.json`。
@@ -41,6 +43,8 @@ bun --no-install tools/endaxis/loop.mjs single.endaxis.json --source /path/to/En
 2. 逐个核对输入、技能身份、实际起手帧和连携窗口消费。强制起手仍可能有技能替换、资源不足或没有窗口等错误。检查相应回执并报告目标提前死亡。正常后摇取消不单独判错。
 3. 报告每轮计划数、实际起手数、窗口消费次数、带伤害回执的动作数及技力。伤害动作数仅用于观察，不能证明所有段数都命中。轮末技力取下一轮首帧之前的最后一个采样点，最终技力含结束帧。
 4. 退出码 0 表示指定样本内未发现上述错误，2 表示复跑发现问题，1 表示执行错误。只有通过时才会写入新的项目文件。正负技力差和循环末尾是否恢复到相同状态需要另外判断，成功不代表无限循环成立。
+
+将第 2 步检查产生的报告交给 `xaihi review endaxis --report report.json --min-combos 2 --max-switches 0 --no-sp-loss` 可另外核对操作条件。新报告格式为 `xaihi.endaxis.loop.v1`，含帧率、初始技力和逐轮自动切人次数。旧报告缺少切人数据时，零切人约束无法通过。复跑失败的报告同样可以分析。
 
 ## 循环搜索
 

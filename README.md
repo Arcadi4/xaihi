@@ -6,6 +6,17 @@
 
 [分析命令与效果定义](docs/analysis.md) · [开发计划与验收](docs/plan.md) · [设计契约](docs/design.md) · [Agent 使用指南](skills/xaihi/SKILL.md) · [参考数据的来源与限制](docs/data/perlica-r9.md)
 
+## 选模拟路径
+
+原生 Rust 内核用数据包验证自定义规则、触发链、队列和命中时状态。已有 Endaxis 战斗报告时，直接离线读报告，省去重新计算。两条路径都用 `review` 验收玩家提出的约束，输出带来源的 `xaihi.review.v1`。详见[内核分工、证据边界与许可核对](docs/backends.md)。
+
+```sh
+xaihi review native --axis fixtures/axis/chain-ok.xai --cycles 3 --min-combos 2
+xaihi review endaxis --report report.json --min-combos 2 --max-switches 0 --no-sp-loss
+```
+
+第二条读取可选适配器生成的复跑报告或成功搜索报告。CLI 本身无需 Bun、Endaxis 或网络。看 JSON 的 `ok` 判断是否通过，`origin` 区分本地模拟与导入记录。
+
 ## 单文件离线包
 
 已有原始缓存时，用 Python 3.11+ 构建。首次使用见[数据刷新说明](docs/data/akedata.md)。将 CLI 和生成的 `endfield.xaip` 一起复制即可离线查名单。使用已有轴时还需对应的 `.xai` 文件。
@@ -78,7 +89,7 @@ xaihi data roster --owned --include 米米诺,黎风,管理员,余烬 \
 
 ### 导入 Endaxis
 
-用[可选转换器](tools/endaxis/README.md)把上述配队 JSON 转成 Endaxis v4 项目，保留四条干员轨道、原生技能和已选装备。玩家只需在 Endaxis 导入生成的项目 JSON。转换环境另需 Bun 与受信任的 Endaxis 本地源码，普通查询和 HTML 导出不受影响。
+用[可选转换器](tools/endaxis/README.md)把上述配队 JSON 转成 Endaxis v4 项目，保留四条干员轨道、原生技能和已选装备。玩家只需在 Endaxis 导入生成的项目 JSON。转换环境另需 Bun 与有权使用且受信任的 Endaxis 本地源码。xaihi 不附带上游源码、游戏定义或 Wasm。
 
 已有独立构建的 Endaxis 战斗内核时，可用[循环检查](tools/endaxis/README.md#连续复跑与循环检查)在同一场战斗中复跑多轮，定位资源不足、连携未就绪和技能替换，并导出带循环标记的项目。
 
@@ -103,7 +114,7 @@ target/release/xaihi evaluate --axis fixtures/axis/build-fast.xai --axis fixture
 
 ```mermaid
 flowchart LR
-    P["TOML 数据包"] --> L["xaihi-pack 加载规则"]
+    P["TOML 或 XAIP 数据包"] --> L["xaihi-pack 加载规则"]
     L --> B["构筑与动作事实"]
     A[".xai 构筑与请求"] --> V["CLI 解析与校验"]
     B --> V
@@ -113,6 +124,12 @@ flowchart LR
     E --> S["simulate 轨道与摘要"]
     E --> Q["analyze 定位问题"]
     E --> X["explain 追查原因"]
+    E --> N["review native"]
+    T["独立 Endaxis 环境"] --> F["复跑报告 JSON"]
+    F --> O["review endaxis"]
+    O --> B2["统一验收与来源标记"]
+    N --> B2
+    B2 --> R
     Q --> R["Agent 调整请求"]
     X --> R
     R --> A

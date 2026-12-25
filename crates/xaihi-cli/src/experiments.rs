@@ -43,7 +43,7 @@ pub(super) struct Options {
     complete: bool,
 }
 
-fn finished(outcome: &CommandOutcome, end: Frame) -> bool {
+pub(super) fn finished(outcome: &CommandOutcome, end: Frame) -> bool {
     matches!(outcome,CommandOutcome::Accepted{frame,action_end} if *frame<end && action_end.is_none_or(|f|f<=end))
 }
 
@@ -63,6 +63,6 @@ mod cycles;
 mod diff;
 mod timing;
 pub(crate) mod trace;
-pub(super) use cycles::cycles;
+pub(super) use cycles::{cycles, run_cycles};
 pub(super) use diff::diff;
 pub(super) use timing::timing;

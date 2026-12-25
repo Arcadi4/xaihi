@@ -63,8 +63,12 @@ function audit(scene, result, period, cycles) {
       problems.push({ frame, event, id, reason: data?.reason ?? data?.actualSkillId });
   }
   const rounds = Array.from({length: cycles}, (_, i) => ({
-    round: i+1, planned: 0, started: 0, combos: 0, damageCasts: 0,
+    round: i+1, planned: 0, started: 0, combos: 0, damageCasts: 0, switches: 0,
   }));
+  for (const { frame } of switches) {
+    const row = rounds[Math.floor(frame / period)];
+    if (row) row.switches++;
+  }
   for (const track of scene.tracks) for (const c of track.skillCasts) {
     const frame = c.placement.startFrame;
     const row = rounds[Math.floor(frame / period)];
@@ -96,7 +100,8 @@ function audit(scene, result, period, cycles) {
   if (minSp < -1e-6) problems.push({event:'SpOverdraft', minSp});
   // Cast-level checks run in track order. Report the first failure in battle order.
   problems.sort((a, b) => (a.frame ?? Infinity) - (b.frame ?? Infinity));
-  const report = { ok: problems.length === 0, period, cycles, minSp, spDelta, finalSp: result.finalResources.sp,
+  const report = { schema: 'xaihi.endaxis.loop.v1', backend: 'endaxis', fps: 30,
+    ok: problems.length === 0, period, cycles, initialSp: result.initialResources.sp, minSp, spDelta, finalSp: result.finalResources.sp,
     enemyHp: scene.level.enemy.enemy.editable.hp, rounds, problems };
   return { report, hits, switches, hpLoss: report.enemyHp - result.finalEnemyHealth };
 }

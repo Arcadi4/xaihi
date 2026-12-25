@@ -52,6 +52,11 @@ if (process.argv.includes('--battle')) {
   ] };
   const plan = convert(restart, api, { frames: '0,100,265,340,414' }).text;
   const { output, report } = rehearse(plan, engine, options);
+  assert.equal(report.schema, 'xaihi.endaxis.loop.v1');
+  assert.equal(report.backend, 'endaxis');
+  assert.equal(report.fps, 30);
+  assert.equal(report.initialSp, report.rounds[0].openingSp);
+  assert.deepEqual(report.rounds.map(r => r.switches), [0, 0, 0]);
   assert.deepEqual(report.problems, []);
   assert.deepEqual(report.rounds.map(r => r.combos), [2, 2, 2]);
   assert(report.rounds[1].openingSp > report.rounds[0].openingSp);
@@ -111,7 +116,10 @@ if (process.argv.includes('--battle')) {
       'AttackWithoutHit', 'SkillInputResolvedToDifferentSkill']);
   assert.equal(batch.report.samples[4].hpLossDelta, null); // forced ultimate still deals damage
   assert.equal(batch.report.samples[5].rawHitRounds, 2);
-  assert.equal(compare(['2/普攻@160'], {allowSwitch:true}).report.samples[0].failure, null);
+  const switched = compare(['2/普攻@160'], {allowSwitch:true});
+  assert.equal(switched.report.samples[0].failure, null);
+  const switchedReport = rehearse(switched.single, engine, options).report;
+  assert.deepEqual(switchedReport.rounds.map(r => r.switches), [1, 0, 0]);
   assert.equal(compare(['1/普攻@130..131'], {stride:30}).single, undefined);
   assert.equal(compare(['1/终结@785']).output, undefined);
 
