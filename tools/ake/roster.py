@@ -134,7 +134,8 @@ if __name__ == "__main__":
                           skills=json.dumps(r["skills"], ensure_ascii=False) if args.sheet else
                                  card(r, args.compact or args.overview, args.combo_only, args.overview))
                      for k, r in index["operators"].items()]
-            print(json.dumps(dict(version=index["version"], rank=index.get("rank"), cards=cards),
+            print(json.dumps(dict(version=index["version"], rank=index.get("rank"), cards=cards,
+                                  gear=index.get("gear", []) if args.sheet else []),
                              ensure_ascii=False))
             raise SystemExit
         print(render(index, set(args.rarity), set(args.include), args.compact,

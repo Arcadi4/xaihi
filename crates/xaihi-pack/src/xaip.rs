@@ -23,11 +23,23 @@ pub struct Card {
     pub skills: String,
 }
 
+#[derive(serde::Deserialize, serde::Serialize)]
+pub struct GearItem {
+    pub id: String,
+    pub name: String,
+    pub weapon: Option<u32>,
+    pub part: Option<u8>,
+    pub level: Option<u32>,
+    #[serde(default)]
+    pub traits: String,
+}
+
 #[derive(serde::Deserialize)]
 pub struct Roster {
     pub version: String,
     pub rank: u32,
     pub cards: Vec<Card>,
+    pub gear: Vec<GearItem>,
 }
 
 pub enum View {
@@ -68,6 +80,34 @@ impl XaipPackSource {
         })
     }
 
+    fn equipment(&self) -> Result<Vec<GearItem>, PackError> {
+        let mut query = self.0.prepare(
+            "SELECT id, json_extract(payload,'$.name'), json_extract(payload,'$.data.weaponType'),
+                    json_extract(payload,'$.data.partType'), json_extract(payload,'$.data.minWearLv'),
+                    CASE WHEN kind='weapons' THEN
+                      (SELECT group_concat(value,' / ') FROM json_each(payload,'$.data.weaponSkillList'))
+                    ELSE
+                      (SELECT group_concat(nullif(json_extract(value,'$.packAttrType'),''),' / ')
+                       FROM json_each(payload,'$.data.displayAttrModifiers'))
+                    END
+             FROM catalog WHERE kind IN ('weapons','equipment')
+             AND json_extract(payload,'$.name') IS NOT NULL
+             AND NOT coalesce(json_extract(payload,'$.data.isStoryWeapon'),0)
+             ORDER BY id"
+        )?;
+        let items = query.query_map([], |r| {
+            Ok(GearItem {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                weapon: r.get(2)?,
+                part: r.get(3)?,
+                level: r.get(4)?,
+                traits: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+            })
+        })?;
+        Ok(items.collect::<Result<Vec<_>, _>>()?)
+    }
+
     pub fn roster(&self, view: View) -> Result<Roster, PackError> {
         let (version, rank) = self
             .0
@@ -102,6 +142,11 @@ impl XaipPackSource {
             version,
             rank,
             cards,
+            gear: if matches!(view, View::Sheet) {
+                self.equipment()?
+            } else {
+                Vec::new()
+            },
         })
     }
 }

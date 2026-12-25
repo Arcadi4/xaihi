@@ -1,5 +1,6 @@
 //! Offline team selection, independent of simulation packs.
 mod inventory;
+mod loadout;
 mod sheet;
 
 use crate::Failure;
@@ -38,6 +39,12 @@ pub(super) struct Options {
     /// Repeat for each step, e.g. "米米诺/战技 标记同一目标"
     #[arg(long, requires = "export")]
     step: Vec<String>,
+    /// Candidate equipment: operator/weapon/body/hands/accessory/accessory (use - to leave a slot open)
+    #[arg(long, requires = "export")]
+    loadout: Vec<String>,
+    /// List compatible weapons and equipment matching a name fragment (all for everything)
+    #[arg(long, requires="include", conflicts_with_all=["export","add","remove","save_owned","names"])]
+    gear_options: Option<String>,
     /// Recovery advice for the player
     #[arg(long, requires = "export")]
     tip: Option<String>,
@@ -59,7 +66,7 @@ fn cached(options: &Options) -> Result<Roster, Failure> {
         cmd.arg("--cache").arg(path);
     }
     cmd.arg("--cards");
-    if options.export.is_some() {
+    if options.export.is_some() || options.gear_options.is_some() {
         cmd.arg("--sheet");
     }
     if options.overview {
@@ -90,7 +97,7 @@ fn names(values: &[String]) -> BTreeSet<&str> {
 
 pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failure> {
     let view = match (options.overview, options.combo_only, options.compact) {
-        _ if options.export.is_some() => View::Sheet,
+        _ if options.export.is_some() || options.gear_options.is_some() => View::Sheet,
         (true, _, _) => View::Overview,
         (_, true, true) => View::ComboCompact,
         (_, true, false) => View::Combo,
@@ -167,8 +174,11 @@ pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failur
         }
         options.inventory.save(&order)?;
     }
+    if let Some(filter) = &options.gear_options {
+        return loadout::list(&roster.gear, &order, &groups, filter);
+    }
     if let Some(path) = &options.export {
-        return sheet::write(path, options, &groups, &roster.version);
+        return sheet::write(path, options, &groups, &roster);
     }
     if options.names || options.inventory.editing() {
         println!("名单（{}） {}", order.len(), order.join("、"));

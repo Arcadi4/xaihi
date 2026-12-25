@@ -172,7 +172,7 @@ def refresh(source, profile):
     inputs = {}
     for table in TABLES:
         data = source.read(table + ".json")
-        if table in ("CharGrowthTable", "I18nTextTable_CN", "SkillPatchTable"):
+        if table in ("CharGrowthTable", "I18nTextTable_CN", "SkillPatchTable", "ItemTable", "WeaponBasicTable", "EquipTable"):
             inputs[table] = data
     profile, _ = resolve_profile(profile, inputs["CharGrowthTable"])
     for spec in profile["operators"].values():
@@ -183,6 +183,17 @@ def refresh(source, profile):
             source.read(f"BuffData/{buff}.json", asset=True)
     local = dict(version=source.version, rank=profile["rank"], operators=roster(
         inputs["CharGrowthTable"], inputs["I18nTextTable_CN"], inputs["SkillPatchTable"], profile["rank"]))
+    local["gear"] = []
+    for table in ("WeaponBasicTable", "EquipTable"):
+        for key, item in inputs[table].items():
+            if key not in inputs["ItemTable"] or item.get("isStoryWeapon"):
+                continue
+            ref = inputs["ItemTable"][key]["name"]
+            name = ref["text"] or inputs["I18nTextTable_CN"][str(ref["id"])]
+            traits = item.get("weaponSkillList", []) or [
+                mod["packAttrType"] for mod in item.get("displayAttrModifiers", []) if mod.get("packAttrType")]
+            local["gear"].append(dict(id=key, name=name, traits=" / ".join(traits), weapon=item.get("weaponType"),
+                                      part=item.get("partType"), level=item.get("minWearLv")))
     encoded = json.dumps(local, ensure_ascii=False, indent=2).encode()
     source.commit()
     save(source.cache / "roster.json", encoded)

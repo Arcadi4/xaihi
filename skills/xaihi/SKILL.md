@@ -19,7 +19,8 @@ description: 根据玩家干员、装备库存和操作偏好，使用 xaihi CLI
 
 - 玩家没重报完整名单时，用 `xaihi data roster --owned --overview`，可加必带、禁用。后续查四人也带 `--owned`。没建档才问持有范围。临时限定或试借不改档。
 - 玩家要记住持有情况时，首次用 `--rarity 4,5 --include 已确认名字 --save-owned`（星级按实情填），之后用 `--add 名字` 或 `--remove 名字`。错字看返回的候选，先用明确人选继续，不扫全库。仅在影响选队或写入时确认，勿自行替换。
-- 要导出时，用 `xaihi data roster --owned --include 主控,队员甲,队员乙,队员丙 --step '主控名/战技 起手说明' --step '队员甲/连携 触发条件和操作' --tip '失误补救' --export team.html`。用真实队员名和普攻、战技、连携或终结，技能名自动带出。给玩家用 .html，需要结构化数据用 .json，返回文件链接。未建档时按已确认名单导出，省略 `--owned`。
+- 要导出时，用 `xaihi data roster --owned --include 主控,队员甲,队员乙,队员丙 --step '主控名/战技 起手说明' --step '队员甲/连携 触发条件和操作' --tip '失误补救' --export team.html`。用真实队员名和普攻、战技、连携或终结，技能名自动带出。文字是可选备注。可靠计划秒数用 `战技@2.5`，常规步骤都标或都不标。把受击等条件行动放在最后，用 `连携@择机`。给玩家用 .html，需要结构化数据用 .json，返回文件链接。未建档时按已确认名单导出，省略 `--owned`。
+- 配装先用 `xaihi data roster --include 干员名 --gear-options 装备名片段` 查适配武器和装备属性，全部用 all。导出可逐人加 `--loadout 干员/武器/护甲/护手/配件/配件`，留空用 -。确认持有和穿戴等级，未知只给候选，切勿把图鉴当库存。
 - 明确少量人选用 `xaihi data roster --include 名字甲,名字乙 --compact`。禁战技和终结且只看连携时加 `--combo-only`。
 - 整个星级等大名单先用 `xaihi data roster --rarity 5 --include 名字甲,名字乙 --must 名字甲 --exclude 名字丙 --overview`。再用上面的 --include 四人 --compact 核对选中者。关键词仅用于初筛。
 - 星级（如 4,5）与额外持有姓名取并集。在持有池内用 --must 标记必带，禁用填 --exclude，不得因此向 --include 增补未持有者。同名只占一位。截断仅补查缺失者。若缺索引，仅尝试一次 data refresh --offline 后重试。不要翻文件、查包、联网或模拟。

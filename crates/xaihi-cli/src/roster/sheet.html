@@ -10,8 +10,18 @@
 </header>
 <h2>作战编队 <span>SQUAD　 /　 04</span></h2>
 <section>{members}</section>
-<h2>操作顺序 <span>ACTION SEQUENCE</span></h2>
-<ol>{steps}</ol>
+<h2>技能时间轴 <span>从左至右　 /　 等距事件</span></h2>
+{timeline}
+{gear}
+<details id="notes"><summary>操作备注与解析</summary><ol>{notes}</ol></details>
 {tip}
 <footer>技能文本推演　/　未模拟　 ·　 非官方配队单 <span>AKEData　{version}</span></footer>
-</main></html>
+</main>
+<script>
+const notes = document.getElementById('notes');
+document.querySelectorAll('.axis a').forEach(link => link.onclick = () => notes.open = true);
+if (location.hash.startsWith('#note-')) notes.open = true;
+let expanded;
+onbeforeprint = () => {{ expanded=notes.open; notes.open=true; }};
+onafterprint = () => notes.open=expanded;
+</script></html>

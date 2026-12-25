@@ -135,9 +135,36 @@ class SnapshotTests(unittest.TestCase):
         text = sheet.read_text()
         self.assertIn("&lt;b&gt; &amp;", text)
         self.assertIn("主控</small><b>乙", text)
+        self.assertIn("href='#note-1'", text)
+        self.assertIn("id='note-1'", text)
         query(*args, success=False)
         query("--remove", "骏卫")
         self.assertEqual(owned.read_bytes(), before)
+
+    def test_timeline_and_gear_checks(self):
+        self.rows.update(d=dict(self.rows["a"], name="丙"), e=dict(self.rows["a"], name="丁"))
+        catalog = dict(weapons=dict(w=dict(name="剑", data=dict(weaponType=1, weaponSkillList=["atk"])),
+                                    x=dict(name="弓", data=dict(weaponType=2))),
+                       equipment=dict(b=dict(name="甲衣", data=dict(partType=0, minWearLv=70,
+                                             displayAttrModifiers=[dict(packAttrType="Str")]))))
+        write_bundle(self.bundle, self.report, catalog, self.rows, [self.pack])
+        items = self.cli("data", "roster", "--include", "甲", "--gear-options", "甲衣")
+        self.assertIn("剑", items)
+        self.assertIn("Str", items)
+        self.assertNotIn("弓", items)
+        dest = self.bundle.with_suffix(".json")
+        base = ["data", "roster", "--include", "甲,乙,丙,丁", "--export", dest, "--step", "甲/战技@2.5"]
+        for flag, value in [("--step", "丙/连携@1"), ("--step", "丙/战技"),
+                            ("--step", "丙/战技@NaN"), ("--loadout", "甲/弓/-/-/-/-"),
+                            ("--loadout", "甲/剑/-/甲衣/-/-"), ("--loadout", "戊/剑/-/-/-/-")]:
+            self.cli(*base, flag, value, success=False)
+            self.assertFalse(dest.exists())
+        self.cli(*base, "--step", "乙/连携@择机 受击时", "--loadout", "甲/剑/甲衣/-/-/-")
+        plan = json.loads(dest.read_text())
+        self.assertEqual(plan["steps"][0]["at_seconds"], 2.5)
+        self.assertTrue(plan["steps"][1]["situational"])
+        self.assertEqual(plan["members"][0]["loadout"][1]["level"], 70)
+        self.assertFalse(plan["simulated"])
 
     def test_native_views_match_source(self):
         for flags in ([], ["--compact"], ["--overview"], ["--combo-only"],

@@ -26,3 +26,26 @@ footer{font-size:11px;color:#5b5e5a;margin-top:20px}
 @media(max-width:580px){section{grid-template-columns:1fr 1fr}main{margin:0}header small span{display:none}footer span{display:block;float:none}li{padding:10px;gap:10px}i{padding-right:8px}li strong{display:block;margin-top:4px}}
 @page{size:A4;margin:10mm}
 @media print{body{background:white;print-color-adjust:exact}main{margin:0 auto;padding-bottom:12px}li{padding:10px 12px}}
+.scroll{overflow-x:auto;margin:6px 0}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;background:white;text-align:center}
+th,td{padding:5px 3px;min-width:104px;border:solid #dee0da;border-width:0 1px 1px 0}
+th{background:#e7e8e4}
+th:first-child{position:sticky;left:0;min-width:76px}
+thead th{background:#292c2b;color:white;font:600 12px/1.4 monospace}
+.axis td{height:50px;padding:3px;background:linear-gradient(#ccd0cb,#ccd0cb) center/100% 1px no-repeat}
+.axis a{display:block;background:#ffdf19;color:#171919;text-decoration:none;font-size:11px;font-weight:600;padding:3px;line-height:1.35}
+.axis a b{display:block;font-size:13px}
+.axis a[data-action=连携]{background:#214f50;color:white}
+.axis a[data-action=终结]{background:#b54122;color:white}
+.axis a[data-action=普攻]{background:#d8deda}
+.axis a:hover,.axis a:focus-visible{outline:2px solid #131615}
+.kit{font-size:12px}.kit small{font-size:10px;color:#596160}
+details{margin-top:16px;font-size:14px}
+summary{background:#e6e8e2;font-weight:700;padding:8px 13px;cursor:pointer}
+li:target{background:#fff3a2}li i{font-size:14px}
+@media print{
+main{max-width:none;padding:0 14px}header{margin:0 -14px;padding:12px 15px}h1{margin-top:4px;font-size:24px}
+h2{margin:13px 0 6px;font-size:15px}section div{padding:6px 10px}section b{font-size:17px;margin:0}
+.scroll{overflow:visible;break-inside:avoid}table{table-layout:fixed}td,th,th:first-child{min-width:0;position:static;font-size:11px;padding:3px}
+.axis td{height:40px}.axis a b{font-size:11px}details{margin-top:10px;font-size:12px}summary{padding:4px 10px}li{padding:4px 8px}aside{margin-top:10px;font-size:12px;padding:7px 14px 7px 20px}footer{margin-top:10px}
+}

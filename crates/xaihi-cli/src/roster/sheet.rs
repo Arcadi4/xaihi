@@ -1,4 +1,4 @@
-use super::{Card, Failure, Options};
+use super::{Card, Failure, Options, Roster, loadout};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fs::File, io::Write, path::Path};
 
@@ -16,6 +16,8 @@ struct Member<'a> {
     stars: u8,
     element: &'a str,
     source_ids: Vec<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    loadout: Option<loadout::Kit<'a>>,
 }
 
 #[derive(Serialize)]
@@ -24,6 +26,10 @@ struct Step<'a> {
     action: &'a str,
     skill: String,
     instruction: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    at_seconds: Option<f64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    situational: bool,
 }
 
 #[derive(Serialize)]
@@ -50,7 +56,19 @@ fn step<'a>(
     let (key, instruction) = text
         .trim()
         .split_once(char::is_whitespace)
-        .ok_or_else(invalid)?;
+        .unwrap_or((text.trim(), ""));
+    let (key, at_seconds, situational) = match key.split_once('@') {
+        None => (key, None, false),
+        Some((key, "择机")) => (key, None, true),
+        Some((key, t)) => {
+            let time = t
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite() && *v >= 0.)
+                .ok_or_else(|| Failure::input("时间请用非负秒数或 @择机"))?;
+            (key, Some(time), false)
+        }
+    };
     let (name, action) = key.split_once('/').ok_or_else(invalid)?;
     let member = team.iter().find(|m| m.name == name).ok_or_else(invalid)?;
     let kind = ["普攻", "战技", "终结", "连携"]
@@ -76,6 +94,8 @@ fn step<'a>(
         action,
         skill: skill.ok_or_else(invalid)?,
         instruction: instruction.trim(),
+        at_seconds,
+        situational,
     })
 }
 
@@ -83,13 +103,14 @@ pub(super) fn write(
     path: &Path,
     options: &Options,
     groups: &HashMap<&str, Vec<&Card>>,
-    version: &str,
+    roster: &Roster,
 ) -> Result<(), Failure> {
     if groups.len() != 4 || options.include.len() != 4 || options.step.is_empty() {
         return Err(Failure::input(
             "用 --include 指定四位不同的可用干员（主控在前），用 --step 写出操作",
         ));
     }
+    let mut kits = loadout::resolve(&options.loadout, &roster.gear, groups)?;
     let mut members = Vec::new();
     for (index, name) in options.include.iter().enumerate() {
         let cards = groups
@@ -107,17 +128,34 @@ pub(super) fn write(
             name: &first.name,
             stars: first.stars,
             element: &first.element,
+            loadout: kits.remove(name.trim()),
             source_ids: cards.iter().map(|c| c.id.as_str()).collect(),
         });
     }
-    let steps = options
+    let steps: Vec<_> = options
         .step
         .iter()
         .map(|s| step(s, &members, groups))
         .collect::<Result<_, _>>()?;
+    let timed = steps.iter().any(|s| s.at_seconds.is_some());
+    if steps.windows(2).any(|w| {
+        (w[0].situational && !w[1].situational)
+            || w[0]
+                .at_seconds
+                .zip(w[1].at_seconds)
+                .is_some_and(|(a, b)| a > b)
+    }) || timed
+        && steps
+            .iter()
+            .any(|s| !s.situational && s.at_seconds.is_none())
+    {
+        return Err(Failure::input(
+            "常规步骤须全部按时间升序标秒或全部不标秒，择机步骤放最后",
+        ));
+    }
     let sheet = Sheet {
         schema: "xaihi.team.v1",
-        data_version: version,
+        data_version: &roster.version,
         simulated: false,
         main_slot: 1,
         members,
@@ -163,10 +201,24 @@ fn render(sheet: &Sheet) -> String {
             )
         })
         .collect();
-    let steps:String=sheet.steps.iter().enumerate().map(|(i,s)| {
-        let actor=sheet.members[s.slot-1].name;
-        format!("<li><i>{:02}</i><div><b>{}</b><mark>{}</mark><strong>{}</strong><p>{}</p></div></li>",i+1,escape(actor),escape(s.action),escape(&s.skill),escape(s.instruction))
-    }).collect();
+    let timeline = timeline(sheet);
+    let gear = equipment(sheet);
+    let notes: String = sheet
+        .steps
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let actor = sheet.members[s.slot - 1].name;
+            format!(
+                "<li id='note-{}'><i>{:02}</i><div><b>{}</b> · {}　{}</div></li>",
+                i + 1,
+                i + 1,
+                escape(actor),
+                escape(&s.skill),
+                escape(s.instruction)
+            )
+        })
+        .collect();
     let tip = sheet
         .tip
         .map(|t| format!("<aside><strong>临场应对</strong>{}</aside>", escape(t)))
@@ -176,8 +228,92 @@ fn render(sheet: &Sheet) -> String {
         css = include_str!("sheet.css"),
         main = escape(sheet.members[0].name),
         members = members,
-        steps = steps,
+        timeline = timeline,
+        gear = gear,
+        notes = notes,
         tip = tip,
         version = escape(sheet.data_version)
     )
+}
+
+fn timeline(sheet: &Sheet) -> String {
+    let label = if sheet.steps.iter().any(|s| s.at_seconds.is_some()) {
+        "计划起手 · 秒"
+    } else {
+        "触发顺序"
+    };
+    let mut html = String::new();
+    for (page, chunk) in sheet.steps.chunks(6).enumerate() {
+        html.push_str(&format!(
+            "<div class='scroll'><table class='axis'><thead><tr><th>{label}</th>"
+        ));
+        for (i, s) in chunk.iter().enumerate() {
+            let tick = if s.situational {
+                "择机".to_string()
+            } else if let Some(t) = s.at_seconds {
+                format!("{t} s")
+            } else {
+                format!("{:02}", page * 6 + i + 1)
+            };
+            html.push_str(&format!("<th>{tick}</th>"));
+        }
+        html.push_str("</tr></thead><tbody>");
+        for m in &sheet.members {
+            html.push_str(&format!("<tr><th>{}</th>", escape(m.name)));
+            for (i, s) in chunk.iter().enumerate() {
+                if s.slot == m.slot {
+                    html.push_str(&format!(
+                        "<td><a href='#note-{}' data-action='{}'>{}<b>{}</b></a></td>",
+                        page * 6 + i + 1,
+                        escape(s.action),
+                        escape(s.action),
+                        escape(&s.skill)
+                    ));
+                } else {
+                    html.push_str("<td></td>");
+                }
+            }
+            html.push_str("</tr>");
+        }
+        html.push_str("</tbody></table></div>");
+    }
+    html
+}
+
+fn equipment(sheet: &Sheet) -> String {
+    if sheet.members.iter().all(|m| m.loadout.is_none()) {
+        return String::new();
+    }
+    let mut html = String::from(
+        "<h2>候选配装 <span>LOADOUT　 /　 未核对库存</span></h2><div class='scroll'><table class='kit'><thead><tr><th>干员</th>",
+    );
+    for label in loadout::LABELS {
+        html.push_str(&format!("<th>{label}</th>"));
+    }
+    html.push_str("</tr></thead><tbody>");
+    for m in &sheet.members {
+        let Some(items) = &m.loadout else {
+            continue;
+        };
+        let level = items
+            .iter()
+            .flatten()
+            .filter_map(|i| i.level)
+            .max()
+            .map(|v| format!(" Lv.{v}+"))
+            .unwrap_or_default();
+        html.push_str(&format!(
+            "<tr><th>{}<small>{level}</small></th>",
+            escape(m.name)
+        ));
+        for item in items {
+            html.push_str(&format!(
+                "<td>{}</td>",
+                item.map(|i| escape(&i.name)).unwrap_or_else(|| "—".into())
+            ));
+        }
+        html.push_str("</tr>");
+    }
+    html.push_str("</tbody></table></div>");
+    html
 }
