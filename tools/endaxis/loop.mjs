@@ -92,6 +92,8 @@ function audit(scene, result, period, cycles) {
   }
   const spDelta = result.finalResources.sp - result.initialResources.sp;
   if (minSp < -1e-6) problems.push({event:'SpOverdraft', minSp});
+  // Cast-level checks run in track order. Report the first failure in battle order.
+  problems.sort((a, b) => (a.frame ?? Infinity) - (b.frame ?? Infinity));
   return { ok: problems.length === 0, period, cycles, minSp, spDelta, finalSp: result.finalResources.sp,
     enemyHp: scene.level.enemy.enemy.editable.hp, rounds, problems };
 }

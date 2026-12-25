@@ -60,5 +60,43 @@ if (process.argv.includes('--battle')) {
   assert(short.problems.some(p => p.event === 'SkillCostUnavailableAtStart' && p.frame > 915));
   assert.throws(() => rehearse(plan, engine, { ...options, period: 414 }), /周期内/);
   console.log('Endaxis continuous battle checks passed');
+
+  const { search } = await import('./search.mjs');
+  const grid = { min: 1020, max: 1080, stride: 15, cycles: 3, hp: 10000000 };
+  const fixed = search(plan, engine, grid);
+  assert.equal(fixed.report.attempts[0].failure.event, 'SpDecline');
+  assert.equal(fixed.report.winner.period, 1035);
+  assert.equal(fixed.single, plan);
+  assert.equal(fixed.report.probes, 2);
+
+  // Delaying the third cast makes the fourth too early. The earliest legal
+  // replacement for the fourth still fails the requested -15 frame check.
+  const early = convert(restart, api, { frames: '0,100,180,255,414' }).text;
+  const local = { ...grid, min: 1080, delay: 60, vary: 'step-4=15' };
+  const repaired = search(early, engine, local);
+  assert.equal(repaired.report.attempts[0].failure.event, 'OffsetFailed');
+  assert.deepEqual(repaired.report.edits.map(e => [e.id, e.from, e.to]),
+    [['step-3', 180, 225], ['step-4', 255, 285]]);
+  assert.deepEqual(repaired.report.attempts.at(-1).checks.map(c => c.offset), [-15, 15]);
+  const expected = JSON.parse(early);
+  for (const t of expected.scenarios[0].tracks) for (const c of t.skillCasts) {
+    if (c.id === 'step-3') c.placement.startFrame = 225;
+    if (c.id === 'step-4') c.placement.startFrame = 285;
+  }
+  assert.deepEqual(JSON.parse(repaired.single), expected);
+  assert.equal(repaired.output, rehearse(repaired.single, engine, options).output);
+  assert(repaired.report.winner.rounds.every(r => r.started === 5 && r.combos === 2));
+
+  const blocked = search(text, engine, { ...grid, delay: 90 });
+  assert.equal(blocked.report.reason, 'OpeningBlocked');
+  assert.equal(blocked.report.block.issue.frame, 105);
+  assert.equal(blocked.output, undefined);
+  const crossing = search(plan, engine, { ...grid, min: 1080, vary: 'step-4=75' });
+  assert.equal(crossing.report.attempts[0].checks[0].failure.event, 'OrderChanged');
+  assert.equal(crossing.output, undefined);
+  assert.throws(() => search(plan, engine, { ...grid, vary: 'step-99=15' }), /--vary/);
+  assert.throws(() => search(plan, engine, { ...grid, cycles: 1 }), /至少两轮/);
+  assert.throws(() => search(plan, engine, { ...grid, stride: 0 }), /步长/);
+  console.log('Endaxis rotation search checks passed');
 }
 console.log('Endaxis project interoperability checks passed');
