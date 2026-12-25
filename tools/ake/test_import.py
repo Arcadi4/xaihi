@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from convert import bind, encode, patch_at
-from source import branch_stats, roster, select, Source
+from convert import bind, encode, patch_at, single_segment
+from source import branch_stats, roster, select, Source, resolve_profile
 
 
 class ImportTest(unittest.TestCase):
@@ -92,6 +92,44 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(action["cost_sp"], 100)
         self.assertEqual(segment["hits"], [dict(at=3, coeff=0.27), dict(at=7, coeff=0.27)])
         self.assertEqual(tomllib.loads(encode(segment).decode()), segment)
+
+    def test_inline_mapping_requires_explicit_variant(self):
+        group = dict(skillGroupType=1, skillIdList=["s"])
+        growth = {"x": dict(skillGroupMap={"g": group})}
+        action = dict(code="C", single_hit={})
+        profile = dict(rank=9, operators=[dict(id="a", source_id="x", actions=[action])])
+        mapping, pack = resolve_profile(profile, growth)
+        self.assertEqual(mapping["operators"]["a"]["C"], ["s"])
+        self.assertNotIn("source_id", pack["operators"][0])
+        group["skillIdList"].append("variant")
+        with self.assertRaisesRegex(ValueError, "a.C: set skill_ids"):
+            resolve_profile(profile, growth)
+        action["skill_ids"] = ["variant"]
+        self.assertEqual(resolve_profile(profile, growth)[0]["operators"]["a"]["C"], ["variant"])
+        action["skill_ids"] = ["foreign"]
+        with self.assertRaisesRegex(ValueError, "invalid skill_ids"):
+            resolve_profile(profile, growth)
+
+    def test_single_hit_requires_unambiguous_damage_and_matching_keys(self):
+        scale = dict(useBlackboardKey=True, blackboardKey="atk_scale")
+        poise = dict(useBlackboardKey=True, blackboardKey="poise")
+        units = [dict(damageAttributeType="Hp", atkScale=scale),
+                 dict(damageAttributeType="Poise", poiseCalculation=dict(value=poise))]
+        damage = {"$type": "DamageAction", "isEnable": True, "damageUnits": units}
+        seq = dict(actionData=[damage])
+        span = dict(_startFrame=13, _sequenceActionData=seq)
+        raw = dict(skillId="s", exclusiveFrame=32, actionGroupData=dict(timelineActions=[span]))
+        row = dict(blackboard=[dict(key="atk_scale"), dict(key="poise")])
+        self.assertEqual(single_segment(raw, {"consume_enemy": "x"}, 30, row),
+                         dict(duration=32, hits=[dict(at=13, consume_enemy="x")]))
+        for obj, change in [(seq, dict(onlyExecuteWhenSourceIsGuard=True)),
+                            (seq, dict(actionData=[damage, damage])),
+                            (seq, dict(actionData=[damage, {"$type": "LaunchProjectile", "isEnable": True}])),
+                            (units[0], dict(onlyEnableForMainChar=True)),
+                            (scale, dict(blackboardKey="atk_scale_total")),
+                            (raw, dict(exclusiveFrame=13))]:
+            with patch.dict(obj, change), self.assertRaisesRegex(ValueError, "explicit segments"):
+                single_segment(raw, {}, 30, row)
 
     def test_no_implicit_rank_fallback(self):
         patches = {"s": {"SkillPatchDataBundle": [dict(skillId="s", level=1)]}}

@@ -8,6 +8,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
+from source import resolve_profile
 from roster import render
 from xaip import write_bundle
 
@@ -63,12 +64,15 @@ class SnapshotTests(unittest.TestCase):
     def test_physical_chain_threshold(self):
         # Stand in for the two rank patches without requiring a network or cache.
         folder = ROOT / "fixtures/physical"
-        pack = tomllib.loads((folder / "template.toml").read_text())
+        profile = tomllib.loads((ROOT / "tools/ake/physical.toml").read_text())
+        groups = {k: dict(skillGroupType=k, skillIdList=[str(k)]) for k in (1, 3)}
+        growth = {op["source_id"]: dict(skillGroupMap=groups) for op in profile["operators"]}
+        _, pack = resolve_profile(profile, growth)
         for actor in pack["operators"]:
             actor["name"] = actor["id"]
             action = actor["actions"][0]
             action["cooldown_frames"] = 0
-            action["segments"][0]["hits"][0]["coeff"] = 1.0
+            action["segments"] = [dict(duration=2, hits=[dict(action.pop("single_hit"), at=1, coeff=1.0)])]
         pack["operators"][0]["actions"][0]["cost_sp"] = 100
         combo = pack["operators"][1]["actions"][0]
         write_bundle(self.bundle, self.report, {}, self.rows, [pack])

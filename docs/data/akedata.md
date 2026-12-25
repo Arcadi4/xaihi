@@ -51,6 +51,22 @@ xaihi data roster --include 佩丽卡,艾维文娜 --compact --combo-only
 
 ## 如何新增映射
 
+优先复制[单文件配置](../../tools/ake/physical.toml)，用 `--profile` 指定。新增一个只验证战技直接命中的秋栗，可在文件末尾追加以下内容。
+
+```toml
+[[operators]]
+id = "karin"
+source_id = "chr_0019_karin"
+attack = 100.0
+actions = [{ code = "C", single_hit = {} }]
+```
+
+`id` 供轴引用，`source_id` 对应 CharGrowthTable。这里的 100 是测试攻击力。每个动作默认匹配对应技能组的唯一技能。多个候选时，在动作内写 `skill_ids = ["具体技能ID"]`。刷新与导入共用这份映射。
+
+`single_hit` 明确选择近似时序，仅用于已核对的 30 FPS 单次直接命中。导入器检查顶层 DamageAction、主控限制、投射物和倍率字段，按起始帧与 exclusiveFrame 估算命中与占用。可在表内补 `statuses` 或 `consume_enemy`。仍需人工核对目标、触发条件、能量和额外效果。多段或特殊时序改用 `segments`，按段填写 `skill_ids`。特殊倍率需要先核对计算规则，手填时序不会改变倍率公式。
+
+### 兼容独立模板
+
 复制 [perlica.toml](../../tools/ake/perlica.toml)，使用 --profile 指定新配置。template 路径相对于配置文件，提供经核对的基础面板、事件时序、动作分段、命中次数、触发条件与恢复规则。version 必须匹配上游清单，rank 指定技能等级。同步核对模板等级、包名与备注。
 
 每个模板干员建立 [operators.模板ID]，id 填 CharGrowthTable 键。M、C、E、U 的数组按模板段顺序引用 skillIdList 的具体成员。绑定校验技能归属、组别、段数和等级。仅适用于同段每次命中使用同一 atk_scale 的模板。按段内每次命中写入 atk_scale 和可用的 poise。冷却按秒乘模板 fps，C 的 costType 1 映射技力，U 的 costType 0 映射能量。特殊倍率、不同命中系数、变体、资源机制及多段共享失衡值需要单独核实，不能直接套用。buffs 仅收集证据。

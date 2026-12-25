@@ -35,7 +35,7 @@ target/release/xaihi --bundle "$bundle" analyze --axis fixtures/physical/chain.x
 
 在这份轴里，陈千语第四次战技于第 388 帧叠满破防，大潘第 389 帧起手，第 412 帧命中并清空四层。删去 `lift4` 后，连携一直未就绪。
 
-AKEData 提供技能等级 9 的倍率、失衡值、消耗和冷却。[模板](fixtures/physical/template.toml)以 DamageAction 起点和 exclusiveFrame 近似命中与占用，假设每次上挑叠一层、破防持续 450 帧、连携窗口 150 帧、猛击清空破防。攻击力统一设为 100，未计算额外猛击伤害或能量。此例仅验证触发顺序。
+AKEData 提供技能等级 9 的倍率、失衡值、消耗和冷却。[单文件配置](tools/ake/physical.toml)以 DamageAction 起点和 exclusiveFrame 近似命中与占用，假设每次上挑叠一层、破防持续 450 帧、连携窗口 150 帧、猛击清空破防。攻击力统一设为 100，未计算额外猛击伤害或能量。此例仅验证触发顺序。
 
 ## 让 Agent 配队与排轴
 

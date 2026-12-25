@@ -9,7 +9,7 @@ from pathlib import Path
 
 from mechanics import audit
 from convert import convert, encode, patch_at
-from source import Source, save, roster
+from source import Source, save, roster, resolve_profile
 from xaip import write_bundle
 
 
@@ -49,7 +49,10 @@ def build(source, profile, path):
         suit["names"] = [name(entry["suitName"]) for entry in suit["list"]]
     catalog = dict(operators=operators, skills=skills, weapons=equipment("WeaponBasicTable.json"),
                    equipment=equipment("EquipTable.json"), suits=suits)
-    pack, evidence = convert(source, profile, path, growth, patches, name)
+    profile, pack = resolve_profile(profile, growth)
+    if pack is None:
+        pack = tomllib.loads((path.parent / profile["template"]).read_text())
+    pack, evidence = convert(source, profile, pack, growth, patches, name)
     report = dict(version=source.version, sharedRevision=source.revision, files=source.used,
                   profile=profile, evidence=evidence, assumptions=pack["provenance"])
     return catalog, report, pack, roster(growth, texts, patches, profile["rank"])
@@ -72,7 +75,7 @@ def main():
     catalog, report, pack, operators = build(source, profile, args.profile)
     if not re.fullmatch("[A-Za-z0-9_-]+", pack["pack_id"]):
         raise ValueError("invalid pack id")
-    catalog["mechanics"] = audit(source, catalog, profile, fetch_all=args.all_assets,
+    catalog["mechanics"] = audit(source, catalog, report["profile"], fetch_all=args.all_assets,
                                     requested=args.asset)
     report["coverage"] = catalog["mechanics"]["summary"]
     data = encode(pack)

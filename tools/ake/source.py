@@ -5,6 +5,7 @@ import os
 import re
 import tempfile
 import subprocess
+from copy import deepcopy
 from pathlib import Path
 from urllib.parse import quote
 
@@ -131,14 +132,51 @@ def roster(growth, texts, patches=None, rank=None):
     return result
 
 
+GROUP = {"M": 0, "C": 1, "U": 2, "E": 3}
+
+
+def group_ids(actor, code):
+    return {skill for group in actor["skillGroupMap"].values()
+            if group["skillGroupType"] == GROUP[code] for skill in group["skillIdList"]}
+
+
+def resolve_profile(profile, growth):
+    """Lower an inline pack to the same skill mapping used by legacy templates."""
+    if "template" in profile:
+        return profile, None
+    pack = deepcopy(profile)
+    mapping = {"rank": pack.pop("rank"), "operators": {}}
+    if "version" in pack:
+        mapping["version"] = pack.pop("version")
+    for op in pack["operators"]:
+        alias = op["id"]
+        if alias in mapping["operators"]:
+            raise ValueError(f"duplicate operator {alias}")
+        spec = mapping["operators"][alias] = {"id": op.pop("source_id"), "buffs": op.pop("buffs", [])}
+        actor = growth[spec["id"]]
+        for action in op["actions"]:
+            code = action["code"]
+            options = group_ids(actor, code)
+            ids = action.pop("skill_ids", None)
+            if ids is None:
+                if len(options) != 1:
+                    raise ValueError(f"{alias}.{code}: set skill_ids explicitly, candidates: {sorted(options)}")
+                ids = list(options)
+            if code in spec or not isinstance(ids, list) or not ids or not options.issuperset(ids):
+                raise ValueError(f"{alias}.{code}: duplicate action or invalid skill_ids {ids}")
+            spec[code] = ids
+    return mapping, pack
+
+
 def refresh(source, profile):
     inputs = {}
     for table in TABLES:
         data = source.read(table + ".json")
         if table in ("CharGrowthTable", "I18nTextTable_CN", "SkillPatchTable"):
             inputs[table] = data
+    profile, _ = resolve_profile(profile, inputs["CharGrowthTable"])
     for spec in profile["operators"].values():
-        for code in ("M", "C", "E", "U"):
+        for code in GROUP:
             for skill in spec.get(code, []):
                 source.read(f"SkillData/{skill}.json", asset=True)
         for buff in spec.get("buffs", []):

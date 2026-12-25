@@ -3,7 +3,9 @@ import json
 import math
 import tomllib
 
-GROUP = {"M": 0, "C": 1, "U": 2, "E": 3}
+from branches import gated
+from mechanics import action_type, objects
+from source import group_ids
 
 
 def number(value):
@@ -41,8 +43,43 @@ def bind(action, segment, patch, fps):
         raise ValueError("unmapped action cost")
 
 
-def convert(source, profile, path, growth, patches, names):
-    pack = tomllib.loads((path.parent / profile["template"]).read_text())
+def single_segment(raw, hit, fps, patch):
+    """Opt-in timing proxy for a reviewed direct hit, never a client hit guarantee."""
+    group = raw["actionGroupData"]
+    error = f"{raw['skillId']}: single_hit requires a direct atk_scale/poise hit at 30 fps, use explicit segments"
+    # Count nested actions too. Only a top-level damage action has usable timing.
+    actions = [a for a in objects(group) if a.get("isEnable")
+               and action_type(a) in ("DamageAction", "LaunchProjectile")]
+    if len(actions) != 1 or action_type(actions[0]) != "DamageAction":
+        raise ValueError(error)
+    damage = actions[0]
+    for span in group["timelineActions"]:
+        seq = span.get("_sequenceActionData") or {}
+        if any(a is damage for a in seq.get("actionData", [])) and not gated(seq):
+            break
+    else:
+        raise ValueError(error)
+    start, duration = span["_startFrame"], raw["exclusiveFrame"]
+    if (fps != 30 or type(start) is not int or type(duration) is not int or not 0 <= start < duration
+            or not isinstance(hit, dict) or {"at", "coeff", "poise"} & hit.keys()):
+        raise ValueError(error)
+    units = damage["damageUnits"]
+    by_type = {u["damageAttributeType"]: u for u in units}
+    if len(units) != 2 or by_type.keys() != {"Hp", "Poise"} or any(u.get("onlyEnableForMainChar") for u in units):
+        raise ValueError(error)
+    hp = by_type["Hp"]
+    poise = by_type["Poise"].get("poiseCalculation", {})
+    keys = {v["key"] for v in patch["blackboard"]}
+    for ref, key in [(hp.get("atkCalculation", hp).get("atkScale", {}), "atk_scale"),
+                     (poise.get("value", {}), "poise")]:
+        if not ref.get("useBlackboardKey") or ref.get("blackboardKey") != key or key not in keys:
+            raise ValueError(error)
+    if poise.get("applyScale"):
+        raise ValueError(error)
+    return dict(duration=duration, hits=[dict(hit, at=start)])
+
+
+def convert(source, profile, pack, growth, patches, names):
     evidence = {}
     for op in pack["operators"]:
         spec = profile["operators"][op["id"]]
@@ -52,8 +89,11 @@ def convert(source, profile, path, growth, patches, names):
         for action in op["actions"]:
             code = action["code"]
             ids = spec[code]
-            allowed = {s for group in actor["skillGroupMap"].values()
-                       if group["skillGroupType"] == GROUP[code] for s in group["skillIdList"]}
+            allowed = group_ids(actor, code)
+            if "single_hit" in action:
+                if len(ids) != 1 or "segments" in action:
+                    raise ValueError(f"{op['id']}.{code}: single_hit conflicts with multiple skills or segments")
+                action["segments"] = [{}]
             for skill, segment in zip(ids, action["segments"], strict=True):
                 if skill not in allowed:
                     raise ValueError(f"{skill} outside {op['id']} {code} group")
@@ -63,6 +103,8 @@ def convert(source, profile, path, growth, patches, names):
                     raise ValueError(f"wrong SkillData for {skill}")
                 if len(ids) > 1 and (patch["coolDown"] or patch["costValue"]):
                     raise ValueError("multi-segment cost or cooldown needs review")
+                if "single_hit" in action:
+                    segment.update(single_segment(raw, action.pop("single_hit"), pack["fps"], patch))
                 bind(action, segment, patch, pack["fps"])
                 evidence[skill] = dict(durationFrame=raw["durationFrame"],
                                        exclusiveFrame=raw["exclusiveFrame"],
@@ -76,7 +118,7 @@ def convert(source, profile, path, growth, patches, names):
     pack["provenance"][:0] = [
         f"AKEData TableCfg {source.version}, rank {profile['rank']}, shared index {source.revision}",
         "AKE: names, rarity, per-hit atk_scale, available poise, costs and cooldowns.",
-        "Template assumptions below: attack, hit count/timing, triggers and resource gains. Shared SkillData/BuffData audited only.",
+        "Template assumptions below: attack, hit count/timing, triggers and resource gains. SkillData timing proxies require review. BuffData audited only.",
     ]
     return pack, evidence
 
