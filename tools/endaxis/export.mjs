@@ -43,10 +43,10 @@ function makeTrack(member, operator, { db, build }) {
   };
 }
 
-function castSource(operator, step, override, api) {
-  const action = actions.get(step.action);
+export function castSource(operator, label, override, api) {
+  const action = actions.get(label);
   const route = operator.playerActionRoutes?.[action];
-  requireThat(action && route, operator.slug + ' 无法映射 ' + step.action);
+  requireThat(action && route, operator.slug + ' 无法映射 ' + label);
   const base = route.kind === 'basicAttack' ? route.defaultSkillKey :
     operator.skillSlots.find(s => s.key === route.skillSlotKey)?.baseSkillKey;
   const skillKey = override ?? base;
@@ -100,7 +100,7 @@ export function convert(sheet, api, { frames, skill = [] } = {}) {
       startFrame < scenario.battle.durationFrames, '帧数倒序或超出场景，第 ' + n + ' 步');
     requireThat(track.skillCasts.at(-1)?.placement.startFrame !== startFrame, '同一轨道同帧冲突，第 ' + n + ' 步');
     previous = startFrame;
-    const source = castSource(team[slot], step, keys.get(n), api);
+    const source = castSource(team[slot], step.action, keys.get(n), api);
     keys.delete(n);
     track.skillCasts.push({ id: 'step-' + n, source, placement: { startFrame } });
   });

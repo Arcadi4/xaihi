@@ -59,6 +59,26 @@ bun --no-install tools/endaxis/search.mjs single.endaxis.json --source /path/to/
 - 查看 `attempts` 的首个失败原因和 `checks` 偏移结果，成功时 `edits` 记录实际调整，`winner` 含完整逐轮报告。只写通过的项目，默认展开所有轮次，搭配 `--single` 可改为导出仅更新起手帧的单轮模板。单轮模板保留原始木桩与场景长度，复测时用报告中的周期、轮数和生命值。
 - 上限 128 次复跑，含试排、整段与偏移检查。`OpeningBlocked` 表示首轮未修好，`NoMatch` 表示已试方案未通过，`ProbeLimit` 表示达到上限，可缩小范围或增大步长。未通过退出 2，参数和执行错误退出 1。命中只表示该方案通过有限测试，未求全局最优或证明稳态。
 
+## 试插动作
+
+当 Agent 已有可用的单轮轴和周期，想知道某个空档能否加一次动作时，用 `variants.mjs`。它仅在指定范围内比较，各候选独立从原轴出发。原有动作、帧数、队伍、装备和周期全部保持不变。每轮都在同一帧试插相同动作。
+
+```sh
+bun --no-install tools/endaxis/variants.mjs single.endaxis.json --source /path/to/Endaxis \
+  --period 915 --cycles 18 --hp 10000000 --stride 30 \
+  --insert 1/普攻@125..245 --insert 1/普攻@725..845 --insert 1/终结@785 > compare.json
+
+# 查看结果后明确选择一个动作和一个帧数，重新验证再导出
+bun --no-install tools/endaxis/variants.mjs single.endaxis.json --source /path/to/Endaxis \
+  --period 915 --cycles 18 --hp 10000000 --insert 1/普攻@185 --out plus.endaxis.json
+```
+
+- `--insert` 格式为 `槽位/动作[/技能ID]@起帧..末帧` 或单帧。槽位从 1 开始，动作、默认技能和分支校验沿用转换器。例如 `1/普攻/chr_0039_mimino_attack2@160` 会要求战斗中确实打出指定段。`--stride` 默认 1 帧。每批最多 127 个候选，加上原轴合计最多 128 次复跑。
+- 先看 `baseline.failure`。原轴没通过循环检查时停止。再看每个 `samples[].failure`，为空表示该点通过。已有输入的帧跳过。默认保持自动切人的时间与目标一致，仅当策略允许改变切人时启用 `--allow-switch`。不会改变战斗中的自动切人设置。
+- 原有任一动作的伤害回执数减少会标记 `OriginalHitsReduced`。新加的普攻须每轮都有伤害回执。`rawHitRounds` 仅记录有伤害回执的轮数，强制起手也可能造成伤害，先看失败原因。辅助技能的效果需要另行判断。
+- `hpLossDelta` 仅对通过的候选给出，表示同条件下整场木桩掉血相对原轴的差值。它包含后续动作、增益和失衡的影响，不能单独归因给插入技能。工具不按收益排序。退出码 0 表示至少一个候选通过，2 表示全未通过或原轴失败，1 表示调用错误。
+- 范围和多动作比较只给报告。单点通过后用 `--out` 写入新项目，加 `--single` 则保留可继续编辑的单轮模板。新动作 ID 见 `insertId`，可用于 `search.mjs --vary`。要叠加两次插入时，用第一次导出的单轮模板继续试排。
+
 ## 米米诺日常轴回归样例
 
 在上游 8da86c2、默认养成、使用四人候选配装、初始 200 技力、1000 万生命值训练目标的条件下，固定动作如下。技能键按 `--skill` 指定段数，米米诺普攻为 `chr_0039_mimino_attack1` 到 `chr_0039_mimino_attack5`，两套均从第一段开始。

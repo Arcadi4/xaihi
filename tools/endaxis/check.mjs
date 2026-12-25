@@ -98,5 +98,40 @@ if (process.argv.includes('--battle')) {
   assert.throws(() => search(plan, engine, { ...grid, cycles: 1 }), /至少两轮/);
   assert.throws(() => search(plan, engine, { ...grid, stride: 0 }), /步长/);
   console.log('Endaxis rotation search checks passed');
+
+  const { variants } = await import('./variants.mjs');
+  const compare = (insert, extra = {}) => variants(plan, engine, { ...options, insert, ...extra });
+  const batch = compare(['1/普攻@100..160', '2/普攻@160', '1/终结@785', '1/普攻@1079',
+    '1/普攻/chr_0039_mimino_attack2@160'], { stride: 30 });
+  assert.equal(batch.report.ok, true);
+  assert.equal(batch.report.probes, 7); // baseline + six, occupied frame skipped
+  assert.equal(batch.output, undefined);
+  assert.deepEqual(batch.report.samples.map(s => s.failure?.event),
+    ['OccupiedFrame', undefined, undefined, 'ControlChanged', 'SkillCostUnavailableAtStart',
+      'AttackWithoutHit', 'SkillInputResolvedToDifferentSkill']);
+  assert.equal(batch.report.samples[4].hpLossDelta, null); // forced ultimate still deals damage
+  assert.equal(batch.report.samples[5].rawHitRounds, 2);
+  assert.equal(compare(['2/普攻@160'], {allowSwitch:true}).report.samples[0].failure, null);
+  assert.equal(compare(['1/普攻@130..131'], {stride:30}).single, undefined);
+  assert.equal(compare(['1/终结@785']).output, undefined);
+
+  const one = compare(['1/普攻@160']);
+  assert.deepEqual(one.report.samples[0], batch.report.samples[2]);
+  assert.equal(one.output, rehearse(one.single, engine, options).output);
+  const inserted = JSON.parse(one.single);
+  const firstTrack = inserted.scenarios[0].tracks[0].skillCasts;
+  assert.equal(firstTrack[1].id, one.report.insertId);
+  assert.equal(firstTrack[1].placement.startFrame, 160);
+  firstTrack.splice(1, 1);
+  assert.deepEqual(inserted, JSON.parse(plan));
+  const invalid = variants(text, engine, { ...options, insert: ['1/普攻@160'] });
+  assert(invalid.report.baseline.failure);
+  assert.equal(invalid.report.probes, 1);
+  assert.equal(invalid.output, undefined);
+  assert.throws(() => compare(['1/普攻@1080']), /单轮内/);
+  assert.throws(() => compare(['1/普攻@0..127']), /128/);
+  assert.throws(() => compare(['2/普攻/chr_0039_mimino_attack1@120']), /无法唯一匹配/);
+  assert.throws(() => compare(['1/普攻@160'], {allowSwitch:'false'}), /布尔值/);
+  console.log('Endaxis bounded insertion checks passed');
 }
 console.log('Endaxis project interoperability checks passed');

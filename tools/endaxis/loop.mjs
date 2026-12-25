@@ -48,14 +48,16 @@ function expand(project, period, cycles, hp) {
 function audit(scene, result, period, cycles) {
   const events = result.receiptHistory.toArray();
   const problems = [];
-  const inputs = new Set(), started = new Map(), windows = new Set(), hits = new Set();
+  const inputs = new Set(), started = new Map(), windows = new Set(), hits = new Map();
+  const switches = [];
   const windowKey = (frame, owner, skill) => JSON.stringify([frame, owner, skill]);
   for (const { frame, event, sourceId, data } of events) {
     const id = data?.castId;
     if (event === 'SkillInputProcessed' && data.accepted) inputs.add(id);
     if (event === 'SkillStarted' && id) started.set(id, { frame, sourceId, skill: data.skillId });
     if (event === 'ComboWindowConsumed') windows.add(windowKey(frame, sourceId, data.nextSkillKey));
-    if (event === 'DamageApplied' && id) hits.add(id);
+    if (event === 'DamageApplied' && id) hits.set(id, (hits.get(id) ?? 0) + 1);
+    if (event === 'AutomaticControlSwitched') switches.push({ frame, sourceId });
     if ((event === 'SkillInputProcessed' && !data.accepted) || event === 'EnemyHealthCleared' ||
         /^(Skill|ComboWindow|Control).*(Unavailable|Rejected|Cannot|Blocked|Unknown|DifferentSkill|InputInterrupted)/.test(event))
       problems.push({ frame, event, id, reason: data?.reason ?? data?.actualSkillId });
@@ -94,8 +96,9 @@ function audit(scene, result, period, cycles) {
   if (minSp < -1e-6) problems.push({event:'SpOverdraft', minSp});
   // Cast-level checks run in track order. Report the first failure in battle order.
   problems.sort((a, b) => (a.frame ?? Infinity) - (b.frame ?? Infinity));
-  return { ok: problems.length === 0, period, cycles, minSp, spDelta, finalSp: result.finalResources.sp,
+  const report = { ok: problems.length === 0, period, cycles, minSp, spDelta, finalSp: result.finalResources.sp,
     enemyHp: scene.level.enemy.enemy.editable.hp, rounds, problems };
+  return { report, hits, switches, hpLoss: report.enemyHp - result.finalEnemyHealth };
 }
 
 export function rehearse(text, api, { period, cycles, hp }) {
@@ -110,7 +113,7 @@ export function rehearse(text, api, { period, cycles, hp }) {
   const scene = open(output).scenarios[0];
   const battle = api.createNodeBattle(api.db, scene);
   battle.advance();
-  return { output, report: audit(scene, battle.collectResult(), period, cycles) };
+  return { output, ...audit(scene, battle.collectResult(), period, cycles) };
 }
 
 if (import.meta.main) {

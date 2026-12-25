@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { backend, rehearse } from './loop.mjs';
 
-const MAX_PROBES = 128;
+export const MAX_PROBES = 128;
 const movable = new Set(['SkillCostUnavailableAtStart', 'ComboWindowUnavailableAtStart']);
 const frame = cast => cast.placement.startFrame;
 
@@ -61,7 +61,7 @@ function* openings(text, scan, edits = []) {
   }
 }
 
-function verdict({ minSp, spDelta, rounds, problems }) {
+export function verdict({ minSp, spDelta, rounds, problems }) {
   const lastDelta = rounds.at(-1).closingSp - rounds.at(-2).closingSp;
   const failure = problems[0] ?? (spDelta < -1e-6 || lastDelta < -1e-6 ? {event: 'SpDecline'} : null);
   return { minSp, spDelta, lastDelta, failure };
