@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use xaihi_core::Program;
 
 mod toml_fixture;
+pub mod xaip;
+pub mod branches;
 
 pub use toml_fixture::{load_toml_fixture, parse_toml_program};
 
@@ -29,10 +31,11 @@ impl fmt::Display for PackError {
 
 impl std::error::Error for PackError {}
 
-/// Local pack loading boundary. The v1 development implementation is a TOML
-/// fixture store; the future compiled pack format can implement this trait
-/// without changing the simulator.
+/// All sources use the same validated program representation.
 pub trait PackSource {
+    fn available_pack_ids(&self) -> Result<Vec<String>, PackError> {
+        Err(PackError::new("this pack source does not support listing"))
+    }
     fn load(&self, pack_id: &str) -> Result<Program, PackError>;
 }
 
@@ -88,6 +91,10 @@ impl TomlPackSource {
 }
 
 impl PackSource for TomlPackSource {
+    fn available_pack_ids(&self) -> Result<Vec<String>, PackError> {
+        self.available_pack_ids()
+    }
+
     fn load(&self, pack_id: &str) -> Result<Program, PackError> {
         let path = self.pack_path(pack_id)?;
         let program = load_toml_fixture(&path)?;

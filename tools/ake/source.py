@@ -63,7 +63,7 @@ class Source:
                 save(path, data)
             self.pending.clear()
 
-    def read(self, name, *, asset=False):
+    def read(self, name, *, asset=False, cached_only=False):
         dataset = self.assets if asset else self.tables
         record = dataset["files"][name]
         relative = dataset["root"] + "/" + name
@@ -81,6 +81,8 @@ class Source:
         if data is None:
             data = path.read_bytes() if path.is_file() else b""
         if not matches(data):
+            if cached_only:
+                return None
             if self.offline:
                 raise ValueError(f"missing or stale cache: {relative}")
             data = fetch(relative)
@@ -96,7 +98,15 @@ TABLES = ("CharGrowthTable", "CharacterTable", "SkillPatchTable", "I18nTextTable
           "ItemTable", "WeaponBasicTable", "EquipTable", "EquipSuitTable")
 
 
-def roster(growth, texts):
+def branch_stats(patches, skill, rank):
+    rows = [r for r in patches.get(skill, {}).get("SkillPatchDataBundle", [])
+            if r.get("level") == rank and r.get("skillId") == skill]
+    if len(rows) != 1:
+        return None
+    return {k: rows[0].get(k) for k in ("coolDown", "costType", "costValue")}
+
+
+def roster(growth, texts, patches=None, rank=None):
     """Compact local descriptions for team selection. Keep unresolved placeholders."""
     def label(ref):
         text = ref["text"] or texts.get(str(ref["id"]), "")
@@ -112,7 +122,9 @@ def roster(growth, texts):
             "weaponType": row["weaponType"],
             "skills": [
                 {"name": label(group["name"]), "description": label(group["desc"]),
-                 "type": group["skillGroupType"], "ids": group["skillIdList"]}
+                 "type": group["skillGroupType"], "ids": group["skillIdList"],
+                 "stats": [branch_stats(patches or {}, skill, rank)
+                           for skill in group["skillIdList"]]}
                 for group in row["skillGroupMap"].values()
             ],
         }
@@ -123,7 +135,7 @@ def refresh(source, profile):
     inputs = {}
     for table in TABLES:
         data = source.read(table + ".json")
-        if table in ("CharGrowthTable", "I18nTextTable_CN"):
+        if table in ("CharGrowthTable", "I18nTextTable_CN", "SkillPatchTable"):
             inputs[table] = data
     for spec in profile["operators"].values():
         for code in ("M", "C", "E", "U"):
@@ -131,8 +143,8 @@ def refresh(source, profile):
                 source.read(f"SkillData/{skill}.json", asset=True)
         for buff in spec.get("buffs", []):
             source.read(f"BuffData/{buff}.json", asset=True)
-    local = dict(version=source.version, operators=roster(
-        inputs["CharGrowthTable"], inputs["I18nTextTable_CN"]))
+    local = dict(version=source.version, rank=profile["rank"], operators=roster(
+        inputs["CharGrowthTable"], inputs["I18nTextTable_CN"], inputs["SkillPatchTable"], profile["rank"]))
     encoded = json.dumps(local, ensure_ascii=False, indent=2).encode()
     source.commit()
     save(source.cache / "roster.json", encoded)

@@ -19,7 +19,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use xaihi_core::{Frame, Program, RandomMode, SimInput, SimResult};
-use xaihi_pack::{PackSource, TomlPackSource};
+use xaihi_pack::{PackSource, TomlPackSource, xaip::XaipPackSource};
 
 use crate::xai::{
     format_axis_error, format_issue, read_and_parse_axis, resolve_axis, ResolvedAxis,
@@ -36,6 +36,10 @@ struct Cli {
     #[arg(long, global = true, value_name = "DIR")]
     pack_dir: Option<PathBuf>,
 
+    /// Read a self-contained .xaip file instead of a TOML directory
+    #[arg(long, global = true, conflicts_with = "pack_dir", value_name = "FILE")]
+    bundle: Option<PathBuf>,
+
     /// Pack id for data commands; optional when the pack directory has one pack
     #[arg(long, global = true, value_name = "ID")]
     pack: Option<String>,
@@ -46,6 +50,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Print the offline equipment, rotation and simulation guide
+    Guide,
     /// Replay candidate teams and loadouts under common constraints
     Evaluate(planning::Evaluation),
     /// Query local packs or refresh the AKEData raw cache
@@ -132,6 +138,14 @@ enum DataCommand {
     Refresh(refresh::Options),
     /// Select by rarity OR extra names/IDs using local skill descriptions only
     Roster(roster::Options),
+    /// Inspect source evidence only. Key: summary, coverage, skill/ID or buff/ID
+    Evidence {
+        #[arg(default_value = "summary")]
+        key: String,
+        /// Preview conditional arms from JSON facts (Source, Owner, counts, values)
+        #[arg(long, value_name = "JSON")]
+        facts: Option<String>,
+    },
     /// Discover available local packs
     Packs,
     /// Show potential triggers and gear for a candidate pool
@@ -237,6 +251,10 @@ fn main() -> ExitCode {
 
 fn run(cli: &Cli) -> Result<(), Failure> {
     match &cli.command {
+        Command::Guide => {
+            print!("{}", include_str!("../../../skills/xaihi/rotation.md"));
+            Ok(())
+        }
         Command::Evaluate(opts) => planning::evaluate(cli, opts),
         Command::Data { command } => run_data(cli, command),
         Command::Equip { command } => run_equip(cli, command),
@@ -283,18 +301,40 @@ fn pack_dir(cli: &Cli) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("fixtures/packs"))
 }
 
-fn local_source(cli: &Cli) -> TomlPackSource {
-    TomlPackSource::new(pack_dir(cli))
+fn local_source(cli: &Cli) -> Result<Box<dyn PackSource>, Failure> {
+    if let Some(path) = &cli.bundle {
+        let source = XaipPackSource::open(path).map_err(|e| Failure::input(e.to_string()))?;
+        return Ok(Box::new(source));
+    }
+    Ok(Box::new(TomlPackSource::new(pack_dir(cli))))
 }
 
 fn run_data(cli: &Cli, command: &DataCommand) -> Result<(), Failure> {
+    if let DataCommand::Evidence { key, facts } = command {
+        let path = cli.bundle.as_deref()
+            .ok_or_else(|| Failure::input("data evidence requires --bundle FILE.xaip"))?;
+        let record = XaipPackSource::open(path)
+            .and_then(|source| source.evidence(key))
+            .map_err(|error| Failure::input(error.to_string()))?;
+        if let Some(input) = facts {
+            let preview = xaihi_pack::branches::preview(&record, input)
+                .map_err(|error| Failure::input(error.to_string()))?;
+            println!("{preview}");
+        } else {
+            println!("{record}");
+        }
+        return Ok(());
+    }
     if let DataCommand::Roster(options) = command {
-        return roster::run(options);
+        return roster::run(options, cli.bundle.as_deref());
     }
     if let DataCommand::Refresh(options) = command {
+        if cli.bundle.is_some() {
+            return Err(Failure::input("XAIP is read-only; refresh the cache and rebuild the bundle"));
+        }
         return refresh::run(options);
     }
-    let source = local_source(cli);
+    let source = local_source(cli)?;
     if matches!(command, DataCommand::Packs) {
         for id in source
             .available_pack_ids()
@@ -313,15 +353,15 @@ fn run_data(cli: &Cli, command: &DataCommand) -> Result<(), Failure> {
             match ids.as_slice() {
                 [] => {
                     return Err(Failure::input(format!(
-                        "no dev packs found in {}",
-                        source.root().display()
+                        "no packs found in {}",
+                        cli.bundle.clone().unwrap_or_else(|| pack_dir(cli)).display()
                     )))
                 }
                 [only] => only.clone(),
                 _ => {
                     return Err(Failure::input(format!(
-                        "multiple dev packs found in {}; select one with --pack",
-                        source.root().display()
+                        "multiple packs found in {}; select one with --pack",
+                        cli.bundle.clone().unwrap_or_else(|| pack_dir(cli)).display()
                     )))
                 }
             }
@@ -331,7 +371,8 @@ fn run_data(cli: &Cli, command: &DataCommand) -> Result<(), Failure> {
         .load(&pack_id)
         .map_err(|error| Failure::input(error.to_string()))?;
     let output = match command {
-        DataCommand::Packs | DataCommand::Refresh(_) | DataCommand::Roster(_) => unreachable!(),
+        DataCommand::Packs | DataCommand::Refresh(_) | DataCommand::Roster(_)
+        | DataCommand::Evidence { .. } => unreachable!(),
         DataCommand::Pool(pool) => planning::pool(&program, pool)?,
         DataCommand::Find { text } => data::render_find(&program, text),
         DataCommand::List { kind } => {
@@ -345,7 +386,7 @@ fn run_data(cli: &Cli, command: &DataCommand) -> Result<(), Failure> {
     Ok(())
 }
 
-fn prepare_axis(cli: &Cli, axis_path: &Path) -> Result<(Program, ResolvedAxis), Failure> {
+fn read_axis(cli: &Cli, axis_path: &Path) -> Result<xai::AxisDoc, Failure> {
     let doc = read_and_parse_axis(axis_path).map_err(|error| match error {
         xai::AxisReadError::Io(message) => Failure::input(message),
         xai::AxisReadError::Parse(error) => Failure::input(format_axis_error(axis_path, &error)),
@@ -358,18 +399,33 @@ fn prepare_axis(cli: &Cli, axis_path: &Path) -> Result<(Program, ResolvedAxis), 
             )));
         }
     }
-    let source = local_source(cli);
-    let program = source
+    Ok(doc)
+}
+
+fn prepare_axis(cli: &Cli, axis_path: &Path) -> Result<(Program, ResolvedAxis), Failure> {
+    let doc = read_axis(cli, axis_path)?;
+    let program = local_source(cli)?
         .load(&doc.pack_id)
         .map_err(|error| Failure::input(error.to_string()))?;
-    let resolved = resolve_axis(&doc, &program).map_err(|issues| {
+    let resolved = resolve_in(&doc, &program, axis_path)?;
+    Ok((program, resolved))
+}
+
+fn resolve_in(
+    doc: &xai::AxisDoc,
+    program: &Program,
+    axis_path: &Path,
+) -> Result<ResolvedAxis, Failure> {
+    if doc.pack_id != program.pack_id {
+        return Err(Failure::input("cannot compare different pack definitions"));
+    }
+    resolve_axis(doc, program).map_err(|issues| {
         let lines: Vec<String> = issues
             .iter()
             .map(|issue| format_issue(axis_path, issue))
             .collect();
         Failure::input(lines.join("\n"))
-    })?;
-    Ok((program, resolved))
+    })
 }
 
 fn run_validate(cli: &Cli, axis_path: &Path) -> Result<(), Failure> {

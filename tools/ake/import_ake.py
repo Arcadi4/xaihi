@@ -2,12 +2,15 @@
 import argparse
 import json
 import re
+import sqlite3
 import sys
 import tomllib
 from pathlib import Path
 
+from mechanics import audit
 from convert import convert, encode, patch_at
-from source import Source, save
+from source import Source, save, roster
+from xaip import write_bundle
 
 
 def build(source, profile, path):
@@ -49,7 +52,7 @@ def build(source, profile, path):
     pack, evidence = convert(source, profile, path, growth, patches, name)
     report = dict(version=source.version, sharedRevision=source.revision, files=source.used,
                   profile=profile, evidence=evidence, assumptions=pack["provenance"])
-    return catalog, report, pack
+    return catalog, report, pack, roster(growth, texts, patches, profile["rank"])
 
 
 def main():
@@ -58,19 +61,29 @@ def main():
     parser.add_argument("--version", help="override profile or manifest.latest")
     parser.add_argument("--cache", type=Path, default=Path(".xaihi/ake"))
     parser.add_argument("--out", type=Path, default=Path("target/ake/generated"))
+    parser.add_argument("--asset", action="append", default=[], metavar="skill/ID|buff/ID",
+                        help="include this indexed root and its static BuffData references (repeatable)")
+    parser.add_argument("--all-assets", action="store_true",
+                        help="require all indexed roster/weapon/suit skills and referenced BuffData")
     parser.add_argument("--offline", action="store_true", help="verify cached data only")
     args = parser.parse_args()
     profile = tomllib.loads(args.profile.read_text())
     source = Source(args.cache, args.version or profile.get("version"), args.offline)
-    catalog, report, pack = build(source, profile, args.profile)
+    catalog, report, pack, operators = build(source, profile, args.profile)
     if not re.fullmatch("[A-Za-z0-9_-]+", pack["pack_id"]):
         raise ValueError("invalid pack id")
+    catalog["mechanics"] = audit(source, catalog, profile, fetch_all=args.all_assets,
+                                    requested=args.asset)
+    report["coverage"] = catalog["mechanics"]["summary"]
     data = encode(pack)
     source.commit()
     target = args.out / "packs" / (pack["pack_id"] + ".toml")
     for key, value in (("catalog", catalog), ("report", report)):
         save(args.out / f"{key}.json", json.dumps(value, ensure_ascii=False, allow_nan=False).encode())
     save(target, data)
+    bundle = args.out / "endfield.xaip"
+    write_bundle(bundle, report, catalog, operators, [pack])
+    print(bundle)
     print(source.version, *(f"{k}={len(v)}" for k,v in catalog.items()))
     print(f"{target} (hybrid reference only, see {args.out}/report.json)")
 
@@ -78,5 +91,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (KeyError, ValueError, TypeError, OSError) as e:
+    except (KeyError, ValueError, TypeError, OSError, sqlite3.Error) as e:
         sys.exit(f"AKEData import failed: {e}")

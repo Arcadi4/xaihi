@@ -118,10 +118,8 @@ fn facts(p: &Program, r: &SimResult) -> BTreeMap<String, String> {
 
 pub(crate) fn diff(cli: &Cli, old: &Path, new: &Path, details: bool) -> Result<(), Failure> {
     let (p, a) = prepare_axis(cli, old)?;
-    let (other, b) = prepare_axis(cli, new)?;
-    if p != other {
-        return Err(Failure::input("cannot compare different pack definitions"));
-    }
+    // Both axes must use the same snapshot, even if a refresh replaces the file.
+    let b = crate::resolve_in(&crate::read_axis(cli, new)?, &p, new)?;
     if a.slots != b.slots
         || a.enemy != b.enemy
         || a.enemy_label != b.enemy_label

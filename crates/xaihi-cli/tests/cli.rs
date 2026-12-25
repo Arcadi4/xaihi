@@ -929,3 +929,10 @@ fn compact_focus_keeps_causal_history_and_robust_boundaries() {
     ]);
     assert!(stdout(&out).contains("margin=66 candidates=[534,534]"));
 }
+
+#[test]
+fn guide_is_available_without_a_pack() {
+    let output = run(&["--pack", "nonexistent", "guide"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), include_str!("../../../skills/xaihi/rotation.md"));
+}

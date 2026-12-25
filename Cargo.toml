@@ -12,3 +12,11 @@ license = "MIT"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 clap = { version = "4", features = ["derive"] }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+
+# Keep a standalone CLI without shipping a separate SQLite runtime.
+[profile.release.package.libsqlite3-sys]
+opt-level = "s"

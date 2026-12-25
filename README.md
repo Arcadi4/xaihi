@@ -6,16 +6,35 @@
 
 [分析命令与效果定义](docs/analysis.md) · [开发计划与验收](docs/plan.md) · [设计契约](docs/design.md) · [Agent 使用指南](skills/xaihi/SKILL.md) · [参考数据的来源与限制](docs/data/perlica-r9.md)
 
-## 让 Agent 配队与排轴
+## 单文件离线包
 
-只要配队建议时，直接用本地索引筛选。以下示例选择全部五星，加上点名的干员。首次使用或升级旧索引时参见[刷新说明](docs/data/akedata.md)。
+已有原始缓存时，用 Python 3.11+ 构建。首次使用见[数据刷新说明](docs/data/akedata.md)。将 CLI 和生成的 `endfield.xaip` 一起复制即可离线查名单。使用已有轴时还需对应的 `.xai` 文件。
 
 ```sh
-xaihi data roster --rarity 5 --include 管理员,洛茜,祀,小刻,洁尔佩塔 --compact
+cargo build --release --locked
+python3 -B tools/ake/import_ake.py --offline
+bundle=target/ake/generated/endfield.xaip
+target/release/xaihi --bundle "$bundle" data roster --include 佩丽卡,弧光 --compact
+target/release/xaihi --bundle "$bundle" data packs
+target/release/xaihi --bundle "$bundle" data evidence skill/chr_0004_pelica_combo_skill
+target/release/xaihi --bundle "$bundle" simulate --axis fixtures/axis/perlica-basic.xai
 ```
 
-这条查询使用 Python 3.11+，只读本地文件。星级和点名取并集。同名记录归组展示，差异保留。技能说明适合选人，实际时序仍需模拟包验证。
+`--bundle` 由 Rust 直接读取，运行时无需 Python 或网络。图鉴覆盖面大于可模拟范围，默认构建只提供佩丽卡参考模拟。旧版 TOML 目录和 `.xai` 仍可直接使用。详见 [XAIP 格式与性能测量](docs/xaip.md)。
 
+## 让 Agent 配队与排轴
+
+只要配队建议时，直接用本地索引筛选。以下示例选择全部五星，加上点名的干员，要求必带小刻。首次使用或升级旧索引时参见[刷新说明](docs/data/akedata.md)。
+
+```sh
+xaihi data roster --rarity 5 --include 管理员,洛茜,祀,小刻,洁尔佩塔 --must 小刻 --overview
+xaihi data roster --include 小刻,洁尔佩塔,噗切娜,赛希 --compact
+```
+
+查询使用 Python 3.11+，只读本地文件。先按关键词和连携初筛，再读候选人的完整战技、连携和终结技。用 `--must`、`--exclude` 标明必带或禁用，不会扩大持有范围。只看连携用 `--combo-only`。星级和点名取并集。同名记录归组展示，差异保留。技能说明适合选人，实际时序仍需模拟包验证。
+
+
+需要配装或排轴时，Agent 按需读取[详细指南](skills/xaihi/rotation.md)。只分发入口文件时，配套 CLI 的 `xaihi guide` 也能离线打印全文。
 
 给 Agent [技能说明](skills/xaihi/SKILL.md)、可运行的 CLI、版本匹配的数据包，以及可用干员和装备件数。指定必带角色、初始资源、关卡限制和操作偏好。Agent 负责提出候选，工具复跑并报告不合条件的原因。数据不足时只给条件推演。
 

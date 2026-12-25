@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -97,8 +97,8 @@ struct Token<'a> {
 }
 
 #[derive(Clone)]
-struct RawCommand {
-    id: Option<String>,
+struct RawCommand<'a> {
+    id: Option<&'a str>,
     kind: SimCommandKind,
     trigger: CommandTrigger,
     line: usize,
@@ -129,11 +129,12 @@ pub fn parse_axis(text: &str) -> Result<AxisDoc, AxisError> {
     let mut initial_energy: [Option<EnergyInit>; SLOT_COUNT] = std::array::from_fn(|_| None);
     let mut enemy: Option<(String, String, usize, usize)> = None;
     let mut raw_commands = Vec::new();
+    let mut tokens = Vec::new();
 
     for (line_index, raw_line) in text.lines().enumerate() {
         let line_number = line_index + 1;
         let line = strip_comment(raw_line);
-        let tokens = tokenize(line);
+        tokenize(line, &mut tokens);
         let Some(first) = tokens.first() else {
             continue;
         };
@@ -443,10 +444,10 @@ pub fn parse_axis(text: &str) -> Result<AxisDoc, AxisError> {
         return Err(AxisError::new(0, 1, "missing 'enemy' directive"));
     };
 
-    let mut explicit_ids = BTreeSet::new();
+    let mut explicit_ids = HashSet::new();
     for command in &raw_commands {
-        if let Some(id) = &command.id {
-            if !explicit_ids.insert(id.clone()) {
+        if let Some(id) = command.id {
+            if !explicit_ids.insert(id) {
                 return Err(AxisError::new(
                     command.line,
                     command.col,
@@ -455,22 +456,22 @@ pub fn parse_axis(text: &str) -> Result<AxisDoc, AxisError> {
             }
         }
     }
-    let mut used_ids = explicit_ids.clone();
+    // Generated IDs increase monotonically. Only explicit IDs can collide.
     let mut auto_index = 1usize;
     let mut commands = Vec::with_capacity(raw_commands.len());
     for command in raw_commands {
         let id = match command.id {
-            Some(id) => id,
+            Some(id) => id.to_owned(),
             None => loop {
                 let candidate = format!("c{auto_index}");
                 auto_index += 1;
-                if used_ids.insert(candidate.clone()) {
+                if !explicit_ids.contains(candidate.as_str()) {
                     break candidate;
                 }
             },
         };
         commands.push(AxisCommand {
-            explicit: explicit_ids.contains(&id),
+            explicit: command.id.is_some(),
             id,
             kind: command.kind,
             trigger: command.trigger,
@@ -494,7 +495,7 @@ pub fn parse_axis(text: &str) -> Result<AxisDoc, AxisError> {
     })
 }
 
-fn parse_command(tokens: &[Token<'_>], line_number: usize) -> Result<RawCommand, AxisError> {
+fn parse_command<'a>(tokens: &[Token<'a>], line_number: usize) -> Result<RawCommand<'a>, AxisError> {
     let first = tokens[0];
     if tokens.len() < 2 {
         return Err(AxisError::new(
@@ -584,7 +585,7 @@ fn parse_command(tokens: &[Token<'_>], line_number: usize) -> Result<RawCommand,
                         "command id is empty",
                     ));
                 }
-                id = Some(value.to_string());
+                id = Some(value);
             }
             _ => {
                 return Err(AxisError::new(
@@ -691,8 +692,8 @@ fn strip_comment(line: &str) -> &str {
     }
 }
 
-fn tokenize(line: &str) -> Vec<Token<'_>> {
-    let mut tokens = Vec::new();
+fn tokenize<'a>(line: &'a str, tokens: &mut Vec<Token<'a>>) {
+    tokens.clear();
     let mut start = None;
     for (index, character) in line.char_indices() {
         if character.is_whitespace() {
@@ -712,7 +713,6 @@ fn tokenize(line: &str) -> Vec<Token<'_>> {
             col: start_index + 1,
         });
     }
-    tokens
 }
 
 mod resolve;
@@ -761,6 +761,8 @@ enemy E1 dummy
 M A at=0 id=c2
 C A at=1
 E A at=2 id=my
+C A at=3
+M A at=4 id=c3
 ";
         let doc = parse_axis(text).expect("axis should parse");
         let ids: Vec<&str> = doc
@@ -768,7 +770,9 @@ E A at=2 id=my
             .iter()
             .map(|command| command.id.as_str())
             .collect();
-        assert_eq!(ids, ["c2", "c1", "my"]);
+        assert_eq!(ids, ["c2", "c1", "my", "c4", "c3"]);
+        assert!(!doc.commands[3].explicit);
+        assert!(doc.commands[4].explicit);
     }
 
     #[test]

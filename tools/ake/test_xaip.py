@@ -1,0 +1,85 @@
+import json
+import os
+import sqlite3
+import subprocess
+import tempfile
+import tomllib
+import unittest
+from contextlib import closing
+from pathlib import Path
+
+from roster import render
+from xaip import write_bundle
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class SnapshotTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.bundle = Path(tmp.name) / "test.xaip"
+        self.report = dict(version="fixture", profile=dict(rank=9), sharedRevision="rev")
+        self.pack = tomllib.loads((ROOT / "fixtures/packs/chain-lab.toml").read_text())
+        actor = dict(name="甲", rarity=5, charTypeId="Pulse", profession=2, weaponType=1,
+                     skills=[dict(type=3, name="示例", description="重击后", ids=["s"]),
+                             dict(type=1, name="治疗", description="首次格挡时治疗")])
+        self.rows = {"a": actor, "b": actor, "c": dict(actor, name="乙", rarity=6)}
+        write_bundle(self.bundle, self.report, {}, self.rows, [self.pack])
+
+    def test_failed_rebuild_keeps_existing_snapshot(self):
+        before = self.bundle.read_bytes()
+        with self.assertRaises(sqlite3.IntegrityError):
+            write_bundle(self.bundle, self.report, {}, self.rows, [self.pack, self.pack])
+        self.assertEqual(self.bundle.read_bytes(), before)
+
+    def test_portable_snapshot(self):
+        with closing(sqlite3.connect(self.bundle)) as db:
+            self.assertEqual(db.execute("PRAGMA application_id").fetchone()[0], int.from_bytes(b"XAIP", "big"))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(json.loads(db.execute("SELECT payload FROM programs").fetchone()[0]), self.pack)
+            self.assertEqual(db.execute("SELECT version,rank FROM manifest").fetchone(), ("fixture", 9))
+
+    def cli(self, *args, success=True):
+        exe = os.getenv("XAIHI_TEST_BIN", ROOT / "target/release/xaihi")
+        if not Path(exe).is_file():
+            self.skipTest("build xaihi first for CLI round trips")
+        result = subprocess.run([Path(exe).resolve(), "--bundle", self.bundle, *args],
+                                cwd=self.bundle.parent, env={"PATH": ""}, capture_output=True,
+                                text=True)
+        self.assertEqual(result.returncode == 0, success, result.stderr)
+        return result.stdout if success else result.stderr
+
+    def test_simulation_without_python_or_source_directory(self):
+        self.assertEqual(self.cli("data", "packs"), "chain-lab\n")
+        self.cli("simulate", "--axis", ROOT / "fixtures/axis/chain-ok.xai")
+        self.cli("validate", "--axis", ROOT / "fixtures/axis/perlica-basic.xai", success=False)
+        with closing(sqlite3.connect(self.bundle)) as db:
+            db.execute("UPDATE programs SET payload='{}'")
+            db.commit()
+        self.assertIn("invalid XAIP", self.cli("data", "pool", success=False))
+
+    def test_evidence_is_optional_and_read_only(self):
+        self.assertIn("no evidence", self.cli("data", "evidence", success=False))
+        entry = dict(evidenceOnly=True, status="notIndexed")
+        write_bundle(self.bundle, self.report, {"mechanics": {"buff/a": entry}},
+                     self.rows, [self.pack])
+        self.assertEqual(json.loads(self.cli("data", "evidence", "buff/a")), entry)
+        self.cli("data", "evidence", "buff/unknown", success=False)
+
+    def test_unsupported_schema(self):
+        with closing(sqlite3.connect(self.bundle)) as db:
+            db.execute("PRAGMA user_version=99")
+        self.assertIn("unsupported schema", self.cli("data", "packs", success=False))
+
+    def test_native_views_match_source(self):
+        for flags in ([], ["--compact"], ["--overview"], ["--combo-only"],
+                      ["--compact", "--combo-only"]):
+            expected = render(dict(version="fixture", rank=9, operators=self.rows),
+                              {5}, {"乙"}, "--compact" in flags, {"甲"}, {"乙"},
+                              "--combo-only" in flags, "--overview" in flags)
+            self.assertEqual(self.cli("data", "roster", "--rarity", "5", "--include", "乙",
+                                      "--must", "甲", "--exclude", "乙", *flags), expected + "\n")
+        self.assertIn("缺少必带", self.cli("data", "roster", "--include", "甲",
+                                      "--must", "乙", success=False))

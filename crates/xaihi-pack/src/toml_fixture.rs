@@ -250,6 +250,12 @@ pub fn parse_toml_program(text: &str) -> Result<Program, PackError> {
     convert_fixture(fixture)
 }
 
+pub(crate) fn parse_json_program(text: &str) -> Result<Program, PackError> {
+    let fixture = serde_json::from_str(text)
+        .map_err(|error| PackError::new(format!("invalid XAIP program: {error}")))?;
+    convert_fixture(fixture)
+}
+
 fn convert_fixture(fixture: FixtureProgram) -> Result<Program, PackError> {
     if fixture.schema != 1 {
         return Err(PackError::new(format!(

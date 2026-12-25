@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from convert import bind, encode, patch_at
-from source import roster, select, Source
+from source import branch_stats, roster, select, Source
 
 
 class ImportTest(unittest.TestCase):
@@ -19,6 +19,16 @@ class ImportTest(unittest.TestCase):
                              versions=[dict(id=k, tableCfgPath=k) for k in ("v1", "v2")])
         self.index = dict(schemaVersion=2, revision="r", datasets={"json": {}},
                           tableCfgData={"versions": {k: dict(root=k, files={}) for k in ("v1", "v2")}})
+
+    def test_patch_must_match_level_and_id_uniquely(self):
+        row = dict(skillId="s", level=9, coolDown=15, costType=1, costValue=50)
+        rows = [row, dict(row, level=8), dict(row, skillId="t")]
+        table = {"s": {"SkillPatchDataBundle": rows}}
+        self.assertEqual(branch_stats(table, "s", 9)["coolDown"], 15)
+        self.assertIsNone(branch_stats(table, "s", 10))
+        self.assertIsNone(branch_stats(table, "missing", 9))
+        rows.append(row)
+        self.assertIsNone(branch_stats(table, "s", 9))
 
     def test_roster_resolves_long_ids_without_inventing_missing_text(self):
         name = dict(id=7201533996830628902, text="")
@@ -48,6 +58,8 @@ class ImportTest(unittest.TestCase):
             self.assertEqual(get.call_count, 3)
             source.commit()
         (self.cache / "v1/sample.json").write_bytes(data.replace(b"7", b"1"))
+        with patch("source.fetch", side_effect=AssertionError("unexpected download")):
+            self.assertIsNone(source.read("sample.json", cached_only=True))
         with self.assertRaisesRegex(ValueError, "stale"):
             Source(self.cache, "v1", True).read("sample.json")
 

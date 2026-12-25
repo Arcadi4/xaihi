@@ -27,13 +27,22 @@ python3 -B -m unittest discover -s tools/ake
 ```sh
 xaihi data roster --rarity 4,5 --include 管理员,洛茜 --compact
 xaihi data roster --include chr_0004_pelica
+xaihi data roster --rarity 5 --include 小刻,洁尔佩塔 --must 小刻 --exclude 昼雪 --overview
+xaihi data roster --include 佩丽卡,艾维文娜 --compact --combo-only
 ```
 
 可以指定 --cache。星级和额外姓名或 ID 取并集，未指定条件时显示全部。名字精确匹配，同名记录按资料和技能说明归组。省略 --compact 可查看普攻、技能名称、职业与武器枚举。每条技能说明保留触发前提，避免仅凭“治疗”等关键词推断稳定性。
 
+--must 与 --exclude 接收逗号分隔的姓名。先用 --rarity 和 --include 指定持有池，必带不会扩大它。未指定持有池时范围是全图鉴。必带缺失、必带与禁用冲突、必带超过四位、未知姓名会报错。查询允许少于四人，方便单独查技能。星级人数上限和最终四人约束仍由选队者核对。
+
+大名单可用 --overview 查看完整连携说明和战技、终结技的部分关键词。关键词仅表示原文出现过，可能附有条件，遗漏也不等于没有。选定后用 --include 四个名字 --compact 查完整技能说明。--combo-only 只看连携，和 --overview 互斥。
+
 ## 怎样读输出
 
+- `target/ake/generated/endfield.xaip` 由 import_ake.py 从同一组已校验输入构建，包含名单、目录、来源报告和可模拟包。见 [XAIP v1](../xaip.md)。单独刷新原始缓存不会修改已生成的快照。
+
 - `.xaihi/ake/roster.json` 由 refresh 在本地生成，含版本、干员 ID、中文名称、技能组类型、说明与技能 ID。--offline 也可重建。技能组类型 0、1、2、3 在当前映射中分别对应普攻、战技、终结技、连携技。保留数值占位符，缺失说明留空。仅供筛选，不能证明具体轴成立。
+- 冷却（秒）与消耗取自 SkillPatchTable，等级取刷新配置的 rank。按技能组 ID 列表顺序用斜线分隔，详细模式会列出每段 ID。零值只对应当前分支。例如当前等级 9 的洛茜连携为 15 秒和 0 秒，不能据此推断整组可无冷却重复。旧索引仍可读说明，缺失或不唯一的补丁显示未知。用 data refresh --offline 可从已有原表重建。
 
 - `target/ake/generated/catalog.json` 按原始 ID 索引干员、指定等级技能参数、武器、装备和套装。保留原始枚举与黑板键。语言表 ID 可超出 JavaScript 安全整数范围，读取原表时保留整数精度。
 - `target/ake/generated/report.json` 记录 TableCfg 版本、共享索引修订、实际使用文件及 MD5、配置、技能补丁与时序证据。TableCfg 固定版本不锁定共享资产。需要重放旧结果时一并保留 cache，使用 --offline。另一个版本应使用独立的 --cache 和 --out 目录。

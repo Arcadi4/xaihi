@@ -23,12 +23,61 @@ def select(rows, rarities, include):
     return groups
 
 
-def render(index, rarities, include, compact):
-    groups = select(index["operators"], rarities, include)
+def constrained(rows, rarities, include, must, exclude):
+    groups = select(rows, rarities, include)
+    unknown = (must | exclude) - {r["name"] or k for k, r in rows.items()}
+    if unknown:
+        raise ValueError("未知干员名 " + "、".join(sorted(unknown)))
+    if must & exclude:
+        raise ValueError("必带与禁用冲突 " + "、".join(sorted(must & exclude)))
+    if must - groups.keys():
+        raise ValueError("持有范围缺少必带 " + "、".join(sorted(must - groups.keys())))
+    if len(must) > 4:
+        raise ValueError("必带超过四人")
+    return {k: v for k, v in groups.items() if k not in exclude}
+
+
+def branch_label(stat):
+    if not stat:
+        return "未知"
+    cd, cost = stat["coolDown"], stat["costValue"]
+    cooldown = f"CD{cd:g}s" if isinstance(cd, (int, float)) else "CD?"
+    unit = {0: "能量", 1: "技力"}.get(stat["costType"], "消耗")
+    return cooldown + (f" {unit}{cost:g}" if isinstance(cost, (int, float)) else " 消耗?")
+
+
+# Literal search hints only. Never infer availability from a keyword.
+HINTS = ("治疗", "回复生命", "庇护", "护盾", "格挡", "聚集", "吸引", "牵引",
+         "破防", "击飞", "冻结", "倒地", "附着", "导电", "增幅", "脆弱", "返还")
+
+
+def describe(skill, compact, overview):
+    kind = skill["type"]
+    label = CODES.get(kind, str(kind))
+    desc = " ".join(skill["description"].split()) or "说明缺失"
+    if overview and kind != 3:
+        hints = [word for word in HINTS if word in desc]
+        return label + " " + " ".join(hints) if hints else None
+    ids = skill.get("ids") or ["?"]
+    stats = skill.get("stats") or [None] * len(ids)
+    parts = [branch_label(x) for x in stats]
+    if not compact:
+        parts = [f"{key} {part}" for key, part in zip(ids, parts)]
+    label += "[" + "/".join(parts) + "]"
+    return f"{label} {desc}" if compact else f"{label} {skill['name']} {desc}"
+
+
+def render(index, rarities, include, compact, must=frozenset(), exclude=frozenset(),
+           combo_only=False, overview=False):
+    groups = constrained(index["operators"], rarities, include, must, exclude)
     if not groups:
         raise ValueError("no matching operators")
     lines = [f'本地技能说明 {index["version"]} · {len(groups)} 个名字 · 同名记录为备选，勿重复上阵。未模拟。']
-    lines.append("名单 " + "、".join(groups))
+    lines.append(f"SkillPatchTable 等级{index.get('rank', '?')} 各分支基础值，非整组冷却。")
+    if overview:
+        compact = True
+        lines.append("战技与终结仅列部分字面关键词，不代表可用。选定后用 --include 名单 --compact 查原文。")
+    lines.append("名单 " + "、".join(n + ("(必带)" if n in must else "") for n in groups))
     for name, variants in groups.items():
         lines.append(f"【{name}】")
         seen = {}
@@ -37,16 +86,16 @@ def render(index, rarities, include, compact):
             skills = []
             for skill in row["skills"]:
                 kind = skill["type"]
-                if compact and kind == 0:
+                if (compact and kind == 0) or (combo_only and kind != 3):
                     continue
-                label = CODES.get(kind, str(kind))
-                desc = " ".join(skill["description"].split()) or "说明缺失"
-                skills.append(f"{label} {desc}" if compact else f"{label} {skill['name']} {desc}")
+                detail = describe(skill, compact, overview)
+                if detail:
+                    skills.append(detail)
             facts = (row["rarity"], element, row["profession"], row["weaponType"], tuple(skills))
             seen.setdefault(facts, []).append(key)
         for (stars, element, role, weapon, skills), ids in seen.items():
-            detail = "" if compact else f" profession={role} weaponType={weapon}"
-            lines.append(f"{stars}星 {element}{detail} {','.join(ids)}")
+            detail = "" if compact else f" profession={role} weaponType={weapon} {','.join(ids)}"
+            lines.append(f"{stars}星 {element}{detail}")
             lines.extend(skills)
     return "\n".join(lines)
 
@@ -56,10 +105,16 @@ if __name__ == "__main__":
     parser.add_argument("--cache", type=Path, default=Path(".xaihi/ake"))
     parser.add_argument("--rarity", type=int, action="append", default=[])
     parser.add_argument("--include", action="append", default=[])
+    parser.add_argument("--must", action="append", default=[])
+    parser.add_argument("--exclude", action="append", default=[])
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--overview", action="store_true")
+    mode.add_argument("--combo-only", action="store_true")
     parser.add_argument("--compact", action="store_true")
     args = parser.parse_args()
     try:
         index = json.loads((args.cache / "roster.json").read_bytes())
-        print(render(index, set(args.rarity), set(args.include), args.compact))
+        print(render(index, set(args.rarity), set(args.include), args.compact,
+                     set(args.must), set(args.exclude), args.combo_only, args.overview))
     except (KeyError, ValueError, TypeError, OSError) as error:
         parser.error(str(error))
