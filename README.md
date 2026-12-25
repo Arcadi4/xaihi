@@ -76,6 +76,10 @@ xaihi data roster --owned --include 米米诺,黎风,管理员,余烬 \
 - 换成 `--export team.json` 输出同一份结构化数据。格式 `xaihi.team.v1` 记录数据版本、模拟标记、主控位置、四人编队与来源 ID、逐步操作和补救。步骤的 `slot` 对应编队位置，从 1 开始。可选字段 `at_seconds` 和 `situational` 分别表示计划秒数与择机动作。成员的 `loadout` 数组沿用命令中的五个槽位顺序。两种导出都不会覆盖已有文件。
 
 
+### 导入 Endaxis
+
+用[可选转换器](tools/endaxis/README.md)把上述配队 JSON 转成 Endaxis v4 项目，保留四条干员轨道、原生技能和已选装备。玩家只需在 Endaxis 导入生成的项目 JSON。转换环境另需 Bun 与受信任的 Endaxis 本地源码，普通查询和 HTML 导出不受影响。
+
 需要配装或排轴时，Agent 按需读取[详细指南](skills/xaihi/rotation.md)。只分发入口文件时，配套 CLI 的 `xaihi guide` 也能离线打印全文。
 
 给 Agent [技能说明](skills/xaihi/SKILL.md)、可运行的 CLI、版本匹配的数据包，以及可用干员和装备件数。指定必带角色、初始资源、关卡限制和操作偏好。Agent 负责提出候选，工具复跑并报告不合条件的原因。数据不足时只给条件推演。
