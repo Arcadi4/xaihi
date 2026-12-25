@@ -1,0 +1,130 @@
+// Rehearse a fixed rotation continuously. Endaxis can start a forced cast even
+// when resources, cooldowns, native routes or combo windows disagree.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { loadEndaxis } from './export.mjs';
+
+export async function backend(root) {
+  const api = await loadEndaxis(root);
+  const path = resolve(root, 'src/application/simulation/nodeSimulation.ts');
+  const { createNodeBattle } = await import(pathToFileURL(path).href);
+  return { ...api, createNodeBattle };
+}
+
+function expand(project, period, cycles, hp) {
+  if (![period, cycles].every(n => Number.isSafeInteger(n) && n > 0) || period * cycles > 18000)
+    throw Error('周期和轮数须为正整数，总时长不能超过 600 秒');
+  const scene = project.scenarios[0];
+  if (project.createdWith !== 'xaihi' || project.fps !== 30 || project.scenarios.length !== 1 ||
+      scene.markers.length || scene.connections.length || scene.level.kind !== 'singleEnemy' ||
+      scene.level.enemy.enemy.source.kind !== 'custom' || scene.inputRecording)
+    throw Error('仅支持 xaihi 导出的单场景、单木桩、无额外标记或连线的原始计划');
+  if (hp !== undefined) {
+    if (!Number.isSafeInteger(hp) || hp <= 0) throw Error('木桩生命值须为正整数');
+    scene.level.enemy.enemy.editable.hp = hp;
+  }
+  scene.battle.durationFrames = period * cycles;
+  scene.name += ' · ' + period + '帧 × ' + cycles;
+  const turns = Array.from({length: cycles}, (_, i) => i * period);
+  scene.markers = turns.slice(1).map(frame => ({ kind: 'cycleBoundary', id: 'cycle-' + frame, frame }));
+  for (const track of scene.tracks) {
+    if (!track?.operator) throw Error('需要四条干员轨道');
+    const base = track.skillCasts;
+    for (const c of base) {
+      const f = c.placement.startFrame;
+      if (!Number.isInteger(f) || f < 0 || f >= period || c.source.kind !== 'operatorSkill' ||
+          c.presentation?.disabled || c.customDefinition)
+        throw Error('仅支持周期内、启用且按绝对帧放置的原生技能 ' + c.id);
+    }
+    track.skillCasts = turns.flatMap((offset, i) => base.map(c => ({
+      ...c, id: 'r' + (i+1) + '-' + c.id, placement: { startFrame: offset + c.placement.startFrame },
+    })));
+  }
+  if (!scene.tracks.some(t => t.skillCasts.length)) throw Error('没有可循环的技能');
+}
+
+function audit(scene, result, period, cycles) {
+  const events = result.receiptHistory.toArray();
+  const problems = [];
+  const inputs = new Set(), started = new Map(), windows = new Set(), hits = new Set();
+  const windowKey = (frame, owner, skill) => JSON.stringify([frame, owner, skill]);
+  for (const { frame, event, sourceId, data } of events) {
+    const id = data?.castId;
+    if (event === 'SkillInputProcessed' && data.accepted) inputs.add(id);
+    if (event === 'SkillStarted' && id) started.set(id, { frame, sourceId, skill: data.skillId });
+    if (event === 'ComboWindowConsumed') windows.add(windowKey(frame, sourceId, data.nextSkillKey));
+    if (event === 'DamageApplied' && id) hits.add(id);
+    if ((event === 'SkillInputProcessed' && !data.accepted) || event === 'EnemyHealthCleared' ||
+        /^(Skill|ComboWindow|Control).*(Unavailable|Rejected|Cannot|Blocked|Unknown|DifferentSkill|InputInterrupted)/.test(event))
+      problems.push({ frame, event, id, reason: data?.reason ?? data?.actualSkillId });
+  }
+  const rounds = Array.from({length: cycles}, (_, i) => ({
+    round: i+1, planned: 0, started: 0, combos: 0, damageCasts: 0,
+  }));
+  for (const track of scene.tracks) for (const c of track.skillCasts) {
+    const frame = c.placement.startFrame;
+    const row = rounds[Math.floor(frame / period)];
+    row.planned++;
+    const actual = started.get(c.id);
+    if (!inputs.has(c.id) || !actual || actual.sourceId !== track.id || actual.skill !== c.source.skillKey) {
+      problems.push({ frame, event: 'InputOrStartMissing', id: c.id });
+      continue;
+    }
+    row.started++;
+    if (actual.frame !== frame) problems.push({ frame, event: 'StartFrameShift', id: c.id, actual: actual.frame });
+    if (hits.has(c.id)) row.damageCasts++;
+    if (c.source.action === 'comboSkill' || c.source.skillGroupKey === 'comboSkill') {
+      if (windows.has(windowKey(actual.frame, track.id, actual.skill))) row.combos++;
+      else problems.push({ frame, event: 'ComboNotConsumed', id: c.id });
+    }
+  }
+  let sp = result.initialResources.sp, minSp = sp, cursor = 0;
+  const points = result.resourceCurves.sp.points;
+  for (const row of rounds) {
+    row.openingSp = sp;
+    while (cursor < points.length && points[cursor].frame < row.round * period) {
+      sp = points[cursor++].value;
+      minSp = Math.min(minSp, sp);
+    }
+    row.closingSp = sp;
+  }
+  const spDelta = result.finalResources.sp - result.initialResources.sp;
+  if (minSp < -1e-6) problems.push({event:'SpOverdraft', minSp});
+  return { ok: problems.length === 0, period, cycles, minSp, spDelta, finalSp: result.finalResources.sp,
+    enemyHp: scene.level.enemy.enemy.editable.hp, rounds, problems };
+}
+
+export function rehearse(text, api, { period, cycles, hp }) {
+  const open = input => {
+    const parsed = api.openProject(input, {gameDataRepository: api.db});
+    if (!parsed.ok) throw Error(JSON.stringify(parsed.issues ?? parsed.cause));
+    return parsed.project;
+  };
+  const project = open(text);
+  expand(project, period, cycles, hp);
+  const output = api.serializeProjectDocument(project, true);
+  const scene = open(output).scenarios[0];
+  const battle = api.createNodeBattle(api.db, scene);
+  battle.advance();
+  return { output, report: audit(scene, battle.collectResult(), period, cycles) };
+}
+
+if (import.meta.main) {
+  try {
+    const {values: v, positionals} = parseArgs({allowPositionals:true, options:
+      Object.fromEntries(['source','period','cycles','hp','out'].map(key=>[key,{type:'string'}]))});
+    if (positionals.length !== 1 || !v.source || !v.period || !v.cycles)
+      throw Error('bun tools/endaxis/loop.mjs plan.json --source ENDAXIS_DIR --period FRAMES --cycles N [--hp HP] [--out project.json]');
+    const {output, report} = rehearse(readFileSync(positionals[0], 'utf8'), await backend(v.source), {
+      period: Number(v.period), cycles: Number(v.cycles), hp: v.hp === undefined ? undefined : Number(v.hp),
+    });
+    console.log(JSON.stringify(report, null, 2));
+    if (!report.ok) process.exitCode = 2;
+    else if (v.out) writeFileSync(v.out, output, {flag:'wx'});
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

@@ -80,6 +80,8 @@ xaihi data roster --owned --include 米米诺,黎风,管理员,余烬 \
 
 用[可选转换器](tools/endaxis/README.md)把上述配队 JSON 转成 Endaxis v4 项目，保留四条干员轨道、原生技能和已选装备。玩家只需在 Endaxis 导入生成的项目 JSON。转换环境另需 Bun 与受信任的 Endaxis 本地源码，普通查询和 HTML 导出不受影响。
 
+已有独立构建的 Endaxis 战斗内核时，可用[循环检查](tools/endaxis/README.md#连续复跑与循环检查)在同一场战斗中复跑多轮，定位资源不足、连携未就绪和技能替换，并导出带循环标记的项目。
+
 需要配装或排轴时，Agent 按需读取[详细指南](skills/xaihi/rotation.md)。只分发入口文件时，配套 CLI 的 `xaihi guide` 也能离线打印全文。
 
 给 Agent [技能说明](skills/xaihi/SKILL.md)、可运行的 CLI、版本匹配的数据包，以及可用干员和装备件数。指定必带角色、初始资源、关卡限制和操作偏好。Agent 负责提出候选，工具复跑并报告不合条件的原因。数据不足时只给条件推演。

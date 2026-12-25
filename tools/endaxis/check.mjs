@@ -33,6 +33,32 @@ assert.throws(() => convert(variant, api), /缺少时间/);
 assert.throws(() => convert(variant, api, { frames: '0,0,12,15' }), /同帧冲突/);
 assert.throws(() => convert(sheet, api, { frames: '0,24,105,166,188' }), /择机/);
 assert.throws(() => convert(sheet, api, { skill: ['2=' + key] }), /无法唯一匹配/);
-sheet.members[0].loadout[0].id = 'wpn_sword_0005';
-assert.throws(() => convert(sheet, api), /weapon/i);
+const wrongWeapon = structuredClone(sheet);
+wrongWeapon.members[0].loadout[0].id = 'wpn_sword_0005';
+assert.throws(() => convert(wrongWeapon, api), /weapon/i);
+if (process.argv.includes('--battle')) {
+  const { backend, rehearse } = await import('./loop.mjs');
+  const engine = await backend(process.argv[2]);
+  const options = { period: 1080, cycles: 3, hp: 10000000 };
+  // Forced casts can start without being legal.
+  const original = rehearse(text, engine, options).report;
+  assert.equal(original.ok, false);
+  assert.equal(original.rounds[0].started, 4);
+  assert(original.problems.some(p => p.event === 'ComboWindowUnavailableAtStart' && p.frame === 105));
+
+  const restart = { ...sheet, steps: [
+    { slot: 2, action: '战技' }, { slot: 1, action: '战技' }, { slot: 4, action: '战技' },
+    { slot: 1, action: '连携' }, { slot: 3, action: '连携' },
+  ] };
+  const plan = convert(restart, api, { frames: '0,100,265,340,414' }).text;
+  const { output, report } = rehearse(plan, engine, options);
+  assert.deepEqual(report.problems, []);
+  assert.deepEqual(report.rounds.map(r => r.combos), [2, 2, 2]);
+  assert(report.rounds[1].openingSp > report.rounds[0].openingSp);
+  assert.deepEqual(JSON.parse(output).scenarios[0].markers.map(m => m.frame), [1080, 2160]);
+  const short = rehearse(plan, engine, { ...options, period: 915 }).report;
+  assert(short.problems.some(p => p.event === 'SkillCostUnavailableAtStart' && p.frame > 915));
+  assert.throws(() => rehearse(plan, engine, { ...options, period: 414 }), /周期内/);
+  console.log('Endaxis continuous battle checks passed');
+}
 console.log('Endaxis project interoperability checks passed');

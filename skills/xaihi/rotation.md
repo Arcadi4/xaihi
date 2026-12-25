@@ -149,3 +149,8 @@ X B at=55 id=x_b
 更新数据用 `xaihi data refresh`，默认跟随最新版本，缓存原始 JSON 到工作目录的 .xaihi/ake。仅核验缓存用 `xaihi data refresh --offline`。刷新不会替换模拟包。需要重建时，在项目根目录执行 `python3 -B tools/ake/import_ake.py --offline`，再用 `--pack-dir target/ake/generated/packs` 指定生成包。刷新与导入须使用相同版本和配置。
 
 若提供 catalog.json，可以按名称、技能组与装备 ID 筛候选。先用指定 --pack-dir 的 data pool 核对可模拟对象。目录收录不保证动作、天赋或装备效果已实现。用 report.json 标注版本、技能等级与模板假设。durationFrame 和 exclusiveFrame 不可直接替代实际起手占用，展示倍率不能直接当作每击倍率。
+
+
+## Endaxis 循环轴
+
+玩家期望循环时，保留可编辑的单轮轴。已准备好 Endaxis 源码和战斗内核时，按仓库 `tools/endaxis/README.md` 用 `loop.mjs` 连续复跑，先看三轮，再拉长到目标时限。不要重置技力或冷却。检查 `problems`、每轮技能和窗口消费、技力趋势，定位最早失败的帧后修改单轮并复测。注明配装、木桩、初始资源、实测轮数、预留时间和未验证条件。没有战斗回执时只能称为计划轴，不能用导入成功代替复跑通过。
