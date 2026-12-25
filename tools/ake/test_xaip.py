@@ -102,6 +102,43 @@ class SnapshotTests(unittest.TestCase):
             db.execute("PRAGMA user_version=99")
         self.assertIn("unsupported schema", self.cli("data", "packs", success=False))
 
+    def test_owned_snapshot_and_player_sheet(self):
+        self.rows.update(d=dict(self.rows["a"], name="骏卫", rarity=6),
+                         e=dict(self.rows["a"], name="丁", rarity=4))
+        write_bundle(self.bundle, self.report, {}, self.rows, [self.pack])
+        def query(*args, **kw):
+            return self.cli("data", "roster", *args, **kw)
+
+        owned = self.bundle.parent / ".xaihi/owned.txt"
+        self.assertIn("骏卫", query("--include", "甲,俊卫", "--save-owned", success=False))
+        self.assertFalse(owned.exists())
+        self.assertEqual(query("--include", "甲,俊卫", "--names"), "名单（1） 甲\n")
+        query("--rarity", "5", "--include", "乙,丁", "--save-owned")
+        before = owned.read_bytes()
+        query("--include", "甲", "--save-owned", success=False)
+        query("--add", "俊卫", success=False)
+        self.assertEqual(owned.read_bytes(), before)
+        self.assertNotIn("骏卫", query("--owned", "--include", "甲,骏卫", "--names"))
+        query("--owned", "--must", "骏卫", success=False)
+        sheet = self.bundle.with_suffix(".html")
+        args = ("--owned", "--include", "乙,甲,丁,骏卫", "--export", sheet, "--step", "乙/连携 <b> &")
+        query(*args, success=False)
+        self.assertFalse(sheet.exists())
+        query("--add", "骏卫")
+        query(*args)
+        query(*args[:4], sheet.with_suffix(".json"), *args[5:])
+        plan = json.loads(sheet.with_suffix(".json").read_text())
+        self.assertEqual(plan["steps"], [dict(slot=1, action="连携", skill="示例", instruction="<b> &")])
+        self.assertEqual(plan["members"][0]["source_ids"], ["c"])
+        self.assertEqual(plan["members"][1]["source_ids"], ["a", "b"])
+        query(*args[:4], sheet.with_name("bad.html"), "--step", "丙/连携 测试", success=False)
+        text = sheet.read_text()
+        self.assertIn("&lt;b&gt; &amp;", text)
+        self.assertIn("主控</small><b>乙", text)
+        query(*args, success=False)
+        query("--remove", "骏卫")
+        self.assertEqual(owned.read_bytes(), before)
+
     def test_native_views_match_source(self):
         for flags in ([], ["--compact"], ["--overview"], ["--combo-only"],
                       ["--compact", "--combo-only"]):

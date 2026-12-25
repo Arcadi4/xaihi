@@ -1,11 +1,14 @@
 //! Offline team selection, independent of simulation packs.
+mod inventory;
+mod sheet;
+
 use crate::Failure;
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
     process::Command,
 };
-use xaihi_pack::xaip::{Card, View, XaipPackSource};
+use xaihi_pack::xaip::{Card, Roster, View, XaipPackSource};
 
 #[derive(clap::Args)]
 pub(super) struct Options {
@@ -24,6 +27,20 @@ pub(super) struct Options {
     /// Exclude operators by name
     #[arg(long, value_delimiter = ',')]
     exclude: Vec<String>,
+    #[command(flatten)]
+    inventory: inventory::Inventory,
+    /// Only print names
+    #[arg(long)]
+    names: bool,
+    /// Write an offline .html or structured .json team sheet. Pass four names to --include, main first
+    #[arg(long, requires = "include", conflicts_with = "rarity")]
+    export: Option<PathBuf>,
+    /// Repeat for each step, e.g. "米米诺/战技 标记同一目标"
+    #[arg(long, requires = "export")]
+    step: Vec<String>,
+    /// Recovery advice for the player
+    #[arg(long, requires = "export")]
+    tip: Option<String>,
     /// Show combos and keyword hints for shortlisting, then query full text
     #[arg(long, conflicts_with = "combo_only")]
     overview: bool,
@@ -35,31 +52,15 @@ pub(super) struct Options {
     compact: bool,
 }
 
-pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failure> {
-    if let Some(path) = bundle {
-        if options.cache.is_some() {
-            return Err(Failure::input(
-                "--cache and --bundle select different sources",
-            ));
-        }
-        return from_bundle(options, path);
-    }
+fn cached(options: &Options) -> Result<Roster, Failure> {
     let mut cmd = Command::new("python3");
     cmd.args(["-I", "-c", include_str!("../../../tools/ake/roster.py")]);
     if let Some(path) = &options.cache {
         cmd.arg("--cache").arg(path);
     }
-    for stars in &options.rarity {
-        cmd.arg("--rarity").arg(stars.to_string());
-    }
-    for (flag, names) in [
-        ("include", &options.include),
-        ("must", &options.must),
-        ("exclude", &options.exclude),
-    ] {
-        for name in names {
-            cmd.arg(format!("--{flag}={}", name.trim()));
-        }
+    cmd.arg("--cards");
+    if options.export.is_some() {
+        cmd.arg("--sheet");
     }
     if options.overview {
         cmd.arg("--overview");
@@ -70,30 +71,45 @@ pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failur
     if options.compact {
         cmd.arg("--compact");
     }
-    let status = cmd
-        .status()
+    let out = cmd
+        .output()
         .map_err(|e| Failure::input(format!("roster requires python3: {e}")))?;
-    if !status.success() {
-        return Err(Failure::input("local roster query failed"));
+    if !out.status.success() {
+        return Err(Failure::input(String::from_utf8_lossy(&out.stderr).trim()));
     }
-    Ok(())
+    serde_json::from_slice(&out.stdout).map_err(|e| {
+        Failure::input(format!(
+            "invalid roster.json ({e}), run data refresh --offline"
+        ))
+    })
 }
 
 fn names(values: &[String]) -> BTreeSet<&str> {
     values.iter().map(|s| s.trim()).collect()
 }
 
-fn from_bundle(options: &Options, path: &Path) -> Result<(), Failure> {
+pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failure> {
     let view = match (options.overview, options.combo_only, options.compact) {
+        _ if options.export.is_some() => View::Sheet,
         (true, _, _) => View::Overview,
         (_, true, true) => View::ComboCompact,
         (_, true, false) => View::Combo,
         (_, false, true) => View::Compact,
         _ => View::Full,
     };
-    let roster = XaipPackSource::open(path)
-        .and_then(|source| source.roster(view))
-        .map_err(|e| Failure::input(e.to_string()))?;
+    let roster = match (bundle, &options.cache) {
+        (Some(_), Some(_)) => {
+            return Err(Failure::input(
+                "--cache and --bundle select different sources",
+            ));
+        }
+        (Some(path), _) => XaipPackSource::open(path)
+            .and_then(|source| source.roster(view))
+            .map_err(|e| Failure::input(e.to_string()))?,
+        (None, _) => cached(options)?,
+    };
+    let known: BTreeSet<_> = roster.cards.iter().map(|c| c.name.as_str()).collect();
+    let owned = options.inventory.load(&known)?;
     let include = names(&options.include);
     let mut missing = include.clone();
     let must = names(&options.must);
@@ -108,7 +124,10 @@ fn from_bundle(options: &Options, path: &Path) -> Result<(), Failure> {
             || options.rarity.contains(&card.stars)
             || include.contains(name)
             || include.contains(card.id.as_str());
-        if selected && !exclude.contains(name) {
+        if selected
+            && owned.as_ref().is_none_or(|set| set.contains(name))
+            && !exclude.contains(name)
+        {
             groups
                 .entry(name)
                 .or_insert_with(|| {
@@ -119,14 +138,18 @@ fn from_bundle(options: &Options, path: &Path) -> Result<(), Failure> {
         }
     }
     if !missing.is_empty() {
-        return Err(Failure::input(format!(
-            "unknown roster names or IDs: {}",
-            missing.into_iter().collect::<Vec<_>>().join(", ")
-        )));
+        let warning = inventory::unknown(&missing, &known);
+        if order.is_empty() || options.inventory.save_owned || options.export.is_some() {
+            return Err(Failure::input(warning));
+        }
+        eprintln!("{warning}。以下仅列已识别的干员。");
     }
     for name in must.union(&exclude) {
         if !roster.cards.iter().any(|c| c.name == *name) {
-            return Err(Failure::input(format!("未知干员名 {name}")));
+            return Err(Failure::input(inventory::unknown(
+                &BTreeSet::from([*name]),
+                &known,
+            )));
         }
         if must.contains(name) && exclude.contains(name) {
             return Err(Failure::input(format!("必带与禁用冲突 {name}")));
@@ -137,6 +160,19 @@ fn from_bundle(options: &Options, path: &Path) -> Result<(), Failure> {
     }
     if must.len() > 4 {
         return Err(Failure::input("必带超过四人"));
+    }
+    if options.inventory.editing() {
+        if options.inventory.save_owned && include.is_empty() && options.rarity.is_empty() {
+            return Err(Failure::input("请用 --include 或 --rarity 指定持有范围"));
+        }
+        options.inventory.save(&order)?;
+    }
+    if let Some(path) = &options.export {
+        return sheet::write(path, options, &groups, &roster.version);
+    }
+    if options.names || options.inventory.editing() {
+        println!("名单（{}） {}", order.len(), order.join("、"));
+        return Ok(());
     }
     if order.is_empty() {
         return Err(Failure::input("no matching operators"));

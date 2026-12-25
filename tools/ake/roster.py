@@ -67,6 +67,17 @@ def describe(skill, compact, overview):
     return f"{label} {desc}" if compact else f"{label} {skill['name']} {desc}"
 
 
+def card(row, compact=False, combo=False, overview=False):
+    lines = []
+    for skill in row["skills"]:
+        if (compact and skill["type"] == 0) or (combo and skill["type"] != 3):
+            continue
+        text = describe(skill, compact, overview)
+        if text:
+            lines.append(text)
+    return "\n".join(lines)
+
+
 def render(index, rarities, include, compact, must=frozenset(), exclude=frozenset(),
            combo_only=False, overview=False):
     groups = constrained(index["operators"], rarities, include, must, exclude)
@@ -111,9 +122,21 @@ if __name__ == "__main__":
     mode.add_argument("--overview", action="store_true")
     mode.add_argument("--combo-only", action="store_true")
     parser.add_argument("--compact", action="store_true")
+    parser.add_argument("--cards", action="store_true")
+    parser.add_argument("--sheet", action="store_true")
     args = parser.parse_args()
     try:
         index = json.loads((args.cache / "roster.json").read_bytes())
+        if args.cards:
+            cards = [dict(id=k, name=r["name"] or k, stars=r["rarity"],
+                          element=ELEMENTS.get(r["charTypeId"], r["charTypeId"]),
+                          profession=r["profession"], weapon=r["weaponType"],
+                          skills=json.dumps(r["skills"], ensure_ascii=False) if args.sheet else
+                                 card(r, args.compact or args.overview, args.combo_only, args.overview))
+                     for k, r in index["operators"].items()]
+            print(json.dumps(dict(version=index["version"], rank=index.get("rank"), cards=cards),
+                             ensure_ascii=False))
+            raise SystemExit
         print(render(index, set(args.rarity), set(args.include), args.compact,
                      set(args.must), set(args.exclude), args.combo_only, args.overview))
     except (KeyError, ValueError, TypeError, OSError) as error:

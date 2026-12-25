@@ -1,0 +1,28 @@
+*{box-sizing:border-box}
+body{margin:0;background:#d5d6d2;color:#202222;font:16px/1.55 system-ui,sans-serif}
+main{max-width:810px;margin:3vh auto;background:#f6f6f1;padding:0 min(5%,40px) 22px;overflow-wrap:anywhere}
+header{margin:0 -5.56%;padding:20px 5% 22px;background:repeating-linear-gradient(125deg,transparent 0 8px,#ffffff09 8px 9px),#1e2121;color:white;border-top:6px solid #ffdf19}
+small,h2 span,footer,i,em{font:700 12px/1.45 ui-monospace,monospace;letter-spacing:.06em}
+small{display:block;color:#ffe029}
+span{float:right;color:#707371}
+header small span{color:#ccc}
+h1{margin:14px 0 0;font-size:34px;line-height:1.25}
+h1 span{float:none;color:#222;background:#ffe029;padding:3px 10px;font-size:17px;vertical-align:middle}
+h2{margin:22px 0 10px;border-left:5px solid #ebc800;padding-left:9px;font-size:17px;line-height:1.1}
+section{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+section div{background:#333737;color:white;padding:12px 14px;clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%)}
+section div:first-child{background:#ffdf19;color:#151817}
+section div:first-child small{color:inherit}
+section b{display:block;font-size:21px;margin:.2em 0}
+ol{margin:0;padding:0;list-style:none;border-bottom:1px solid #c5c8c3}
+li{display:flex;gap:15px;padding:12px 14px;border-top:1px solid #c5c8c3;break-inside:avoid;background:white}
+i{flex:none;white-space:nowrap;font-size:19px;line-height:1.4;border-right:1px dashed #bfc3bc;padding-right:13px}
+mark{font:700 13px system-ui;margin:0 10px;padding:2px 7px;background:#ffe453}
+li strong{font-size:15px;color:#505552}
+p{margin:.25em 0 0;font-size:15px}
+aside{padding:12px 14px 12px 22px;background:repeating-linear-gradient(-45deg,#242626 0 5px,#ffde21 5px 10px) left/8px 100% no-repeat,#fff4b7;margin-top:17px;break-inside:avoid;font-size:15px}
+aside strong{display:block;margin-bottom:3px}
+footer{font-size:11px;color:#5b5e5a;margin-top:20px}
+@media(max-width:580px){section{grid-template-columns:1fr 1fr}main{margin:0}header small span{display:none}footer span{display:block;float:none}li{padding:10px;gap:10px}i{padding-right:8px}li strong{display:block;margin-top:4px}}
+@page{size:A4;margin:10mm}
+@media print{body{background:white;print-color-adjust:exact}main{margin:0 auto;padding-bottom:12px}li{padding:10px 12px}}

@@ -421,6 +421,9 @@ name = "xaihi-cli"
 version = "0.0.1"
 dependencies = [
  "clap",
+ "serde",
+ "serde_json",
+ "strsim",
  "xaihi-core",
  "xaihi-pack",
 ]

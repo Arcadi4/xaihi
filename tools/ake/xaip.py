@@ -6,22 +6,11 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
-from roster import ELEMENTS, describe
+from roster import ELEMENTS, card
 
 
 def encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-
-
-def card(row, compact=False, combo=False, overview=False):
-    lines = []
-    for skill in row["skills"]:
-        if (compact and skill["type"] == 0) or (combo and skill["type"] != 3):
-            continue
-        text = describe(skill, compact, overview)
-        if text:
-            lines.append(text)
-    return "\n".join(lines)
 
 
 def write_bundle(path, report, catalog, operators, programs):

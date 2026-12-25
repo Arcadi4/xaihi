@@ -12,7 +12,7 @@ impl From<rusqlite::Error> for PackError {
     }
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, serde::Deserialize)]
 pub struct Card {
     pub id: String,
     pub name: String,
@@ -23,6 +23,7 @@ pub struct Card {
     pub skills: String,
 }
 
+#[derive(serde::Deserialize)]
 pub struct Roster {
     pub version: String,
     pub rank: u32,
@@ -35,6 +36,8 @@ pub enum View {
     Overview,
     Combo,
     ComboCompact,
+    /// Card.skills contains the original JSON skill array for structured export.
+    Sheet,
 }
 
 impl XaipPackSource {
@@ -72,6 +75,7 @@ impl XaipPackSource {
                 Ok((r.get(0)?, r.get(1)?))
             })?;
         let column = match view {
+            View::Sheet => "(SELECT json_extract(payload, '$.skills') FROM catalog WHERE kind='roster' AND catalog.id=roster.id)",
             View::Full => "full_text",
             View::Compact => "compact",
             View::Overview => "overview",
