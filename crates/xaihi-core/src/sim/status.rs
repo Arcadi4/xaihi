@@ -40,7 +40,7 @@ pub(super) fn apply_status(
     source: Option<CommandId>,
     source_gear: Option<GearId>,
     sink: &mut EventSink,
-) -> Result<(), SimError> {
+) -> Result<(u32, u32), SimError> {
     let Some(def) = program.status(status) else {
         return Err(SimError::new("status reference is out of range"));
     };
@@ -92,6 +92,7 @@ pub(super) fn apply_status(
                 source_command: source,
             },
         );
+        Ok((before, after))
     } else {
         let after = add.min(max_stacks.max(1));
         let position = container
@@ -119,8 +120,8 @@ pub(super) fn apply_status(
                 source_command: source,
             },
         );
+        Ok((0, after))
     }
-    Ok(())
 }
 
 fn total_stacks_with_tag(container: &StatusContainer, program: &Program, tag: &str) -> u32 {
@@ -137,11 +138,9 @@ fn total_stacks_with_tag(container: &StatusContainer, program: &Program, tag: &s
         })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn consume_tag_stacks(
-    program: &Program,
+pub(super) fn consume_stacks(
     container: &mut StatusContainer,
-    tag: &str,
+    matches: impl Fn(StatusId) -> bool,
     mut remaining: u32,
     target: StatusTarget,
     frame: Frame,
@@ -152,10 +151,7 @@ fn consume_tag_stacks(
     let mut index = 0;
     while index < container.items.len() && remaining > 0 {
         let status = container.items[index].status;
-        let matches = program
-            .status(status)
-            .is_some_and(|def| def.tags.iter().any(|candidate| candidate == tag));
-        if !matches {
+        if !matches(status) {
             index += 1;
             continue;
         }
@@ -226,10 +222,13 @@ pub(super) fn resolve_reactions(
                     source_command: source,
                 },
             );
-            consume_tag_stacks(
-                program,
+            consume_stacks(
                 container,
-                &reaction.trigger_tag,
+                |id| {
+                    program
+                        .status(id)
+                        .is_some_and(|def| def.tags.contains(&reaction.trigger_tag))
+                },
                 consumed,
                 target,
                 frame,

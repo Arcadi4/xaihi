@@ -1,5 +1,9 @@
 //! Decision support: expose opportunities, then replay the agent's proposed builds.
-use crate::{analyze, build_input, common::fmt_number, prepare_axis, run_simulation, Cli, Failure};
+use crate::{
+    Cli, Failure, analyze, build_input,
+    common::{fmt_number, status_id_label},
+    prepare_axis, run_simulation,
+};
 use std::{fmt::Write, path::PathBuf};
 use xaihi_core::*;
 
@@ -73,7 +77,7 @@ pub(crate) fn pool(p: &Program, opts: &Pool) -> Result<String, Failure> {
             )
             .unwrap();
             if let Some(req) = a.requirement {
-                let (label, frames) = crate::action_facts::requirement_facts(req);
+                let (label, frames) = crate::action_facts::requirement_facts(p, req);
                 let mut sources = Vec::new();
                 for source in &candidates {
                     for action in source.actions.iter().flatten() {
@@ -84,6 +88,11 @@ pub(crate) fn pool(p: &Program, opts: &Pool) -> Result<String, Failure> {
                                 .flat_map(|s| &s.hits)
                                 .any(|hit| match req {
                                     ActionRequirement::MainFinalStrike { .. } => hit.final_strike,
+                                    ActionRequirement::EnemyStacksReached { status, .. } => {
+                                        hit.statuses.iter().any(|s| {
+                                            s.target == EffectTarget::Enemy && s.status == status
+                                        })
+                                    }
                                     ActionRequirement::AllyComboHit { .. } => {
                                         source.id != op.id && action.code == ActionCode::E
                                     }
@@ -105,6 +114,9 @@ pub(crate) fn pool(p: &Program, opts: &Pool) -> Result<String, Failure> {
                 .unwrap();
             }
             for h in a.segments.iter().flat_map(|s| &s.hits) {
+                if let Some(id) = h.consume_enemy {
+                    write!(out, " consume-enemy={}", status_id_label(p, id)).unwrap();
+                }
                 if h.energy_gain != 0. || h.team_energy_gain != 0. || h.sp_gain != 0 {
                     write!(
                         out,

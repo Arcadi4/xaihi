@@ -58,6 +58,8 @@ pub struct HitDef {
     /// Ultimate energy given to every occupied actor on this hit.
     pub team_energy_gain: f64,
     pub crit: Option<CritSpec>,
+    /// Drain the existing enemy stacks before this hit applies new statuses.
+    pub consume_enemy: Option<StatusId>,
     pub statuses: Vec<StatusApplyDef>,
     /// Marks this hit as the main operator's Final Strike. Data-driven so
     /// combo triggers stay content definitions, not character branches.
@@ -75,8 +77,7 @@ pub struct ActionDef {
     pub code: ActionCode,
     /// Human-readable caveat shown by data/inspect tools. Never used as a rule.
     pub note: Option<String>,
-    /// Optional availability condition. v1 supports pack-declared main
-    /// Final-Strike and ally-combo-hit windows; other conditions must fail at load.
+    /// Optional event that opens the action window.
     pub requirement: Option<ActionRequirement>,
     pub clock: ClockDomain,
     pub cooldown_clock: ClockDomain,
@@ -95,6 +96,12 @@ pub enum ActionRequirement {
     /// The action is available for a window after another operator's combo
     /// skill lands a hit.
     AllyComboHit { window_frames: u32 },
+    /// A direct hit raises this enemy status from below the threshold to at least it.
+    EnemyStacksReached {
+        status: StatusId,
+        stacks: u32,
+        window_frames: u32,
+    },
 }
 
 impl ActionDef {
@@ -387,6 +394,21 @@ impl Program {
                     let window_frames = match requirement {
                         ActionRequirement::MainFinalStrike { window_frames }
                         | ActionRequirement::AllyComboHit { window_frames } => window_frames,
+                        ActionRequirement::EnemyStacksReached {
+                            status,
+                            stacks,
+                            window_frames,
+                        } => {
+                            if *stacks == 0
+                                || self.status(*status).is_none_or(|s| *stacks > s.max_stacks)
+                            {
+                                return Err(format!(
+                                    "operator {} action {} has invalid stack threshold",
+                                    operator.id, action.code
+                                ));
+                            }
+                            window_frames
+                        }
                     };
                     if *window_frames == 0 {
                         return Err(format!(
@@ -419,6 +441,15 @@ impl Program {
                         {
                             return Err(format!(
                                 "operator {} action {} has invalid hit parameters",
+                                operator.id, action.code
+                            ));
+                        }
+                        if hit
+                            .consume_enemy
+                            .is_some_and(|id| self.status(id).is_none())
+                        {
+                            return Err(format!(
+                                "operator {} action {} consumes unknown status",
                                 operator.id, action.code
                             ));
                         }

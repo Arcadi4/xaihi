@@ -33,7 +33,7 @@ pub(crate) fn action_fact_lines(
         lines.push(format!("{child_indent}note: {note}"));
     }
     if let Some(requirement) = action.requirement {
-        let (trigger, window_frames) = requirement_facts(requirement);
+        let (trigger, window_frames) = requirement_facts(program, requirement);
         lines.push(format!(
             "{child_indent}requires: {trigger} window={window_frames} frames"
         ));
@@ -85,6 +85,9 @@ pub(crate) fn action_fact_lines(
                     .join(", ")
             };
             line.push_str(&format!(" statuses={statuses}"));
+            if let Some(id) = hit.consume_enemy {
+                line.push_str(&format!(" consume-enemy={}", status_id_label(program, id)));
+            }
             lines.push(line);
         }
         elapsed = elapsed.saturating_add(segment.duration);
@@ -95,11 +98,27 @@ pub(crate) fn action_fact_lines(
     lines
 }
 
-pub(crate) fn requirement_facts(requirement: ActionRequirement) -> (&'static str, u32) {
+pub(crate) fn requirement_facts(
+    program: &Program,
+    requirement: ActionRequirement,
+) -> (String, u32) {
     match requirement {
         ActionRequirement::MainFinalStrike { window_frames } => {
-            ("main-final-strike", window_frames)
+            ("main-final-strike".into(), window_frames)
         }
-        ActionRequirement::AllyComboHit { window_frames } => ("ally-combo-hit", window_frames),
+        ActionRequirement::AllyComboHit { window_frames } => {
+            ("ally-combo-hit".into(), window_frames)
+        }
+        ActionRequirement::EnemyStacksReached {
+            status,
+            stacks,
+            window_frames,
+        } => (
+            format!(
+                "enemy-stacks-reached({}>={stacks})",
+                status_id_label(program, status)
+            ),
+            window_frames,
+        ),
     }
 }

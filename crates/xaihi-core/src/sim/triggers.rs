@@ -92,6 +92,15 @@ impl Simulation<'_> {
         if !hit.main_final && hit.action != ActionCode::E {
             return Ok(());
         }
+        self.open_windows(frame, command, |owner, req| hit.window(owner, req))
+    }
+
+    pub(super) fn open_windows(
+        &mut self,
+        frame: Frame,
+        command: CommandId,
+        window: impl Fn(usize, ActionRequirement) -> Option<u32>,
+    ) -> Result<(), SimError> {
         for (owner, actor) in self.state.actors.iter_mut().enumerate() {
             let Some(op) = actor.operator.and_then(|id| self.program.operator(id)) else {
                 continue;
@@ -100,7 +109,7 @@ impl Simulation<'_> {
                 let Some(length) = op
                     .action(code)
                     .and_then(|a| a.requirement)
-                    .and_then(|req| hit.window(owner, req))
+                    .and_then(|req| window(owner, req))
                 else {
                     continue;
                 };

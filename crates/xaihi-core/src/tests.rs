@@ -39,6 +39,7 @@ fn hit(at: u32, coeff: f64) -> HitDef {
         energy_gain: 0.0,
         team_energy_gain: 0.0,
         crit: None,
+        consume_enemy: None,
         statuses: Vec::new(),
         final_strike: false,
     }
@@ -1306,4 +1307,87 @@ fn snapshot_selection_preserves_events_and_outcomes() {
     assert_eq!(run_with_snapshots(&input, keep).unwrap(), expected);
     expected.snapshots.clear();
     assert_eq!(run_with_snapshots(&input, |_| false).unwrap(), expected);
+}
+
+#[test]
+fn enemy_threshold_opens_only_on_crossing_and_rearms_after_consumption() {
+    let apply = |at, target, stacks| {
+        let mut h = hit(at, 0.0);
+        h.statuses.push(StatusApplyDef {
+            status: StatusId(0),
+            stacks,
+            target,
+        });
+        h
+    };
+    let hits = vec![
+        apply(0, EffectTarget::SelfActor, 4),
+        apply(1, EffectTarget::Enemy, 3),
+        apply(2, EffectTarget::Enemy, 1),
+        apply(3, EffectTarget::Enemy, 1), // capped refresh
+        apply(5, EffectTarget::Enemy, 3),
+        apply(6, EffectTarget::Enemy, 2), // clamped to four
+    ];
+    let lift = action(ActionCode::C, 0, 0, 0, vec![segment(7, hits)]);
+    let mut clear = hit(1, 0.0);
+    clear.consume_enemy = Some(StatusId(0));
+    let mut smash = action(ActionCode::E, 0, 0, 0, vec![segment(2, vec![clear])]);
+    smash.requirement = Some(ActionRequirement::EnemyStacksReached {
+        status: StatusId(0),
+        stacks: 4,
+        window_frames: 3,
+    });
+    let program = test_program(
+        vec![
+            test_operator("alpha", vec![lift]),
+            test_operator("beta", vec![smash]),
+        ],
+        vec![status("breach", &[], 4, StackPolicy::Stack, 10)],
+        vec![],
+        vec![],
+    );
+    let commands = vec![
+        cmd(
+            "lift",
+            SimCommandKind::Action {
+                slot: SlotId(0),
+                action: ActionCode::C,
+            },
+            CommandTrigger::At(Frame(0)),
+        ),
+        cmd(
+            "smash",
+            SimCommandKind::Action {
+                slot: SlotId(1),
+                action: ActionCode::E,
+            },
+            CommandTrigger::WhenReady,
+        ),
+    ];
+    let result = run_sim(
+        &program,
+        make_slots(Some(0), Some(1)),
+        SlotId(0),
+        commands,
+        12,
+        0,
+        RandomMode::Expected,
+    );
+    let opened: Vec<_> = result
+        .events
+        .iter()
+        .filter_map(|e| matches!(e.kind, EventKind::ComboWindowOpened { .. }).then_some(e.frame))
+        .collect();
+    assert_eq!(opened, [Frame(2), Frame(6)]);
+    assert!(result.events.iter().any(|e| e.frame == Frame(4)
+        && matches!(
+            e.kind,
+            EventKind::StatusChanged {
+                target: StatusTarget::Enemy,
+                kind: StatusChangeKind::Consumed,
+                stacks_before: 4,
+                stacks_after: 0,
+                ..
+            }
+        )));
 }

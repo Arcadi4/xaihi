@@ -86,7 +86,8 @@ pub fn render_analysis(
         out.push_str("  none\n");
     } else {
         for ((slot, action), (requirement, window_stats)) in &windows {
-            let (trigger, window_frames) = crate::action_facts::requirement_facts(*requirement);
+            let (trigger, window_frames) =
+                crate::action_facts::requirement_facts(program, *requirement);
             let average = if window_stats.consumed == 0 {
                 "-".to_string()
             } else {

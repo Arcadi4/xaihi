@@ -95,6 +95,8 @@ struct FixtureAction {
     trigger: Option<String>,
     #[serde(default)]
     trigger_window_frames: Option<u32>,
+    trigger_status: Option<String>,
+    trigger_stacks: Option<u32>,
     #[serde(default)]
     clock: Option<String>,
     #[serde(default)]
@@ -136,6 +138,7 @@ struct FixtureHit {
     crit_damage: f64,
     #[serde(default)]
     statuses: Vec<FixtureStatusApply>,
+    consume_enemy: Option<String>,
     #[serde(default)]
     final_strike: bool,
 }
@@ -310,46 +313,48 @@ fn convert_fixture(fixture: FixtureProgram) -> Result<Program, PackError> {
                 )));
             }
             let context = format!("operator '{}' action {}", operator.id, action.code);
-            let requirement = match action.trigger.as_deref() {
-                None => {
-                    if action.trigger_window_frames.is_some() {
-                        return Err(PackError::new(format!(
-                            "{context} has trigger_window_frames without a trigger"
-                        )));
-                    }
-                    None
-                }
-                Some("main_final_strike") => {
-                    let window_frames = action.trigger_window_frames.ok_or_else(|| {
-                        PackError::new(format!(
-                            "{context} trigger main_final_strike requires trigger_window_frames"
-                        ))
-                    })?;
-                    if window_frames == 0 {
-                        return Err(PackError::new(format!(
-                            "{context} has a zero-length combo window"
-                        )));
-                    }
-                    Some(ActionRequirement::MainFinalStrike { window_frames })
-                }
-                Some("ally_combo_hit") => {
-                    let window_frames = action.trigger_window_frames.ok_or_else(|| {
-                        PackError::new(format!(
-                            "{context} trigger ally_combo_hit requires trigger_window_frames"
-                        ))
-                    })?;
-                    if window_frames == 0 {
-                        return Err(PackError::new(format!(
-                            "{context} has a zero-length combo window"
-                        )));
-                    }
-                    Some(ActionRequirement::AllyComboHit { window_frames })
-                }
-                Some(other) => {
+            if action.trigger.as_deref() != Some("enemy_stacks_reached")
+                && (action.trigger_status.is_some() || action.trigger_stacks.is_some())
+            {
+                return Err(PackError::new(format!(
+                    "{context} unexpected stack trigger fields"
+                )));
+            }
+            let requirement = match (action.trigger.as_deref(), action.trigger_window_frames) {
+                (None, None) => None,
+                (None, _) => {
                     return Err(PackError::new(format!(
-                        "{context} has unsupported trigger '{other}'"
-                    )))
+                        "{context} has trigger_window_frames without a trigger"
+                    )));
                 }
+                (Some(trigger), None) => {
+                    return Err(PackError::new(format!(
+                        "{context} trigger {trigger} requires trigger_window_frames"
+                    )));
+                }
+                (Some(trigger), Some(window_frames)) => Some(match trigger {
+                    "main_final_strike" => ActionRequirement::MainFinalStrike { window_frames },
+                    "ally_combo_hit" => ActionRequirement::AllyComboHit { window_frames },
+                    "enemy_stacks_reached" => {
+                        let (Some(id), Some(stacks)) =
+                            (action.trigger_status, action.trigger_stacks)
+                        else {
+                            return Err(PackError::new(format!(
+                                "{context} requires trigger_status and trigger_stacks"
+                            )));
+                        };
+                        ActionRequirement::EnemyStacksReached {
+                            status: resolve_status(&status_map, &id, &context)?,
+                            stacks,
+                            window_frames,
+                        }
+                    }
+                    other => {
+                        return Err(PackError::new(format!(
+                            "{context} has unsupported trigger '{other}'"
+                        )));
+                    }
+                }),
             };
             let clock = parse_clock(action.clock.as_deref(), &format!("{context} clock"))?;
             let cooldown_clock = parse_clock(
@@ -432,6 +437,10 @@ fn convert_fixture(fixture: FixtureProgram) -> Result<Program, PackError> {
                         energy_gain: hit.energy_gain,
                         team_energy_gain: hit.team_energy_gain,
                         crit,
+                        consume_enemy: hit
+                            .consume_enemy
+                            .map(|id| resolve_status(&status_map, &id, &context))
+                            .transpose()?,
                         statuses: applies,
                         final_strike: hit.final_strike,
                     });

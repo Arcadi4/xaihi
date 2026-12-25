@@ -137,54 +137,56 @@ impl Simulation<'_> {
         }
 
         let program = self.program;
+        if let Some(status) = hit.consume_enemy {
+            status::consume_stacks(
+                &mut self.state.enemy.statuses,
+                |id| id == status,
+                u32::MAX,
+                StatusTarget::Enemy,
+                frame,
+                Some(command),
+                &mut self.sink,
+            );
+        }
         for apply in &hit.statuses {
-            match apply.target {
-                EffectTarget::Enemy => {
-                    let target = StatusTarget::Enemy;
-                    let container = &mut self.state.enemy.statuses;
-                    apply_status(
-                        program,
-                        container,
-                        target,
-                        apply.status,
-                        apply.stacks,
-                        frame,
-                        Some(command),
-                        None,
-                        &mut self.sink,
-                    )?;
-                    resolve_reactions(
-                        program,
-                        container,
-                        target,
-                        frame,
-                        Some(command),
-                        &mut self.sink,
-                    )?;
-                }
-                EffectTarget::SelfActor => {
-                    let target = StatusTarget::Actor(slot);
-                    let container = &mut self.state.actors[slot_index].statuses;
-                    apply_status(
-                        program,
-                        container,
-                        target,
-                        apply.status,
-                        apply.stacks,
-                        frame,
-                        Some(command),
-                        None,
-                        &mut self.sink,
-                    )?;
-                    resolve_reactions(
-                        program,
-                        container,
-                        target,
-                        frame,
-                        Some(command),
-                        &mut self.sink,
-                    )?;
-                }
+            let (container, target) = match apply.target {
+                EffectTarget::Enemy => (&mut self.state.enemy.statuses, StatusTarget::Enemy),
+                EffectTarget::SelfActor => (
+                    &mut self.state.actors[slot_index].statuses,
+                    StatusTarget::Actor(slot),
+                ),
+            };
+            let (before, after) = apply_status(
+                program,
+                container,
+                target,
+                apply.status,
+                apply.stacks,
+                frame,
+                Some(command),
+                None,
+                &mut self.sink,
+            )?;
+            resolve_reactions(
+                program,
+                container,
+                target,
+                frame,
+                Some(command),
+                &mut self.sink,
+            )?;
+            // The crossing happened on application, even if a reaction then consumed it.
+            if apply.target == EffectTarget::Enemy && before < after {
+                self.open_windows(frame, command, |_, req| match req {
+                    ActionRequirement::EnemyStacksReached {
+                        status,
+                        stacks,
+                        window_frames,
+                    } if status == apply.status && before < stacks && stacks <= after => {
+                        Some(window_frames)
+                    }
+                    _ => None,
+                })?;
             }
         }
 
