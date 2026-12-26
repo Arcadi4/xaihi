@@ -4,7 +4,7 @@
 
 **xaihi 负责研究，战斗交给独立后端。** 当前接入 Endaxis 的本地回执。标准版不编译战斗模拟器，不下载或加载 Endaxis，也不上传玩家数据。没有回执时仍可配队、查装备、解释技能和导出计划轴。真实表现需要客户端验证。
 
-[Agent 使用指南](skills/xaihi/SKILL.md) · [职责与证据边界](docs/backends.md) · [开发计划](docs/plan.md) · [可选规则实验版](docs/lab.md)
+[0.1.0 更新与迁移](CHANGELOG.md) · [Agent 使用指南](skills/xaihi/SKILL.md) · [职责与证据边界](docs/backends.md) · [开发计划](docs/plan.md) · [可选规则实验版](docs/lab.md)
 
 ## 从玩家需求到战斗证据
 
@@ -26,7 +26,7 @@ target/release/xaihi review endaxis --report report.json --min-combos 2 --max-sw
 target/release/xaihi tolerance endaxis --report offsets.json --min-combos 2 --max-switches 0 --no-sp-loss
 ```
 
-`review` 读取[单次复跑或成功搜索](tools/endaxis/README.md#连续复跑与循环检查)，核对每轮连携、操作量和技力变化。`tolerance` 读取[完整逐帧样本](tools/endaxis/README.md#逐帧偏移实验)，标出每一步能早按、晚按多少帧，以及最近的失败原因。验收完成时退出 0，条件是否成立看 JSON 的 `ok`。这些结果只适用于所测场景。
+`review` 读取[单次复跑或成功搜索](tools/endaxis/README.md#连续复跑与循环检查)，核对每轮连携、操作量和技力变化。`tolerance` 从[逐帧样本](tools/endaxis/README.md#逐帧偏移实验)测量单步余量，也能从[联合样本](tools/endaxis/README.md#多个动作一起偏移)找出一起按偏时会断轴的组合。验收完成时退出 0，条件是否成立看 JSON 的 `ok`。这些结果只适用于所测场景。
 
 ## 单文件离线包
 

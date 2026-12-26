@@ -1,0 +1,25 @@
+# 更新记录
+
+## 0.1.0 · 2026-12-26
+
+首个公开里程碑。Agent 可以从玩家持有名单出发，选择队伍与配装，导出技能时间轴，再用战斗回执检查连携顺序、循环资源和操作余量。
+
+### 新功能
+
+- **离线配队**　用 `data roster` 保存和更新本地持有名单，核对技能与装备槽位，导出 HTML 手册或 JSON 配队单。使用 [XAIP 图鉴](docs/xaip.md) 时可以离线查询技能和效果来源。
+- **战斗验收**　`review endaxis` 读取已有报告，区分起手、连携窗口消费、目标死亡和木桩血量耗尽。用 `--require-target-check` 拒绝缺少目标证据的报告。
+- **操作容错**　`tolerance endaxis` 测量单步早按、晚按的连续区间，或检查多步同时偏移的指定组合。更改验收条件可复用同一批样本。
+- **可选 Endaxis 适配器**　可在独立环境中转换项目、搜索周期、按回执重排指定连携、连续复跑，并检查数据版本变化。详见[运行方法](tools/endaxis/README.md)和[可复现实验](docs/integration-evaluation.md)。
+
+### 从 0.0.1 升级
+
+标准版现在专注于配队和战斗研究。旧的 `simulate`、`validate`、`analyze`、`evaluate` 及原生规则包相关命令移至[实验版](docs/lab.md)。已有脚本可保留原来的 `.xai` 和 TOML 文件，把执行路径改为 `target/lab/release/xaihi`。直接使用原模拟 API 的 Rust 项目需将对应依赖和导入改为 `xaihi-lab` 与 `xaihi_lab`。
+
+```sh
+cargo build --release --locked -p xaihi-cli
+cargo build --release --locked -p xaihi-cli --features lab --target-dir target/lab
+```
+
+建议同步更新 [Agent Skill](skills/xaihi/SKILL.md) 和 CLI。已有完整原始缓存时可用 `xaihi data refresh --offline` 重建索引。首次使用按[数据准备说明](docs/data/akedata.md)操作。
+
+仓库不附带玩家名单、AKEData 缓存或 Endaxis 内核。离线验收报告无需安装 Endaxis。重新模拟需要独立准备有权使用的环境，结论仅覆盖实际测试的条件和轮次。
