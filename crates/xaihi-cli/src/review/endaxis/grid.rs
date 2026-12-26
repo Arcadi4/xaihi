@@ -72,7 +72,7 @@ impl Grid {
         let mut failed = Vec::new();
         let mut first = None;
         let mut boundaries = 0;
-        for Point { deltas, report } in self.runs {
+        for (index, Point { deltas, report }) in self.runs.into_iter().enumerate() {
             // Cardinality + unique in-range vectors prove the grid is complete.
             if deltas.len() != axes
                 || deltas.iter().all(|&x| x == 0)
@@ -86,7 +86,7 @@ impl Grid {
                 json!({"deltas":deltas,"event":"ScheduleBoundary"})
             } else {
                 check_schedule(&self.steps, &deltas, base.period)?;
-                let run = trial(report, &base)?;
+                let run = trial(report, &base, format!("runs[{index}] deltas={deltas:?}"))?;
                 let result = run.assess(checks);
                 if result.passed() {
                     continue;

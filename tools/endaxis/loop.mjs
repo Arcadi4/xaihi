@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadEndaxis } from './export.mjs';
-import { grid } from './grid.mjs';
+import { grid, moveTogether } from './grid.mjs';
 import { dataRevision } from './revision.mjs';
 
 export async function backend(root) {
@@ -149,22 +149,13 @@ export function rehearse(text, api, { period, cycles, hp }) {
 }
 
 export const MAX_PROBES = 128;
-const startFrame = cast => cast.placement.startFrame;
-
 export function casts(plan) {
   return plan.scenarios[0].tracks.flatMap(t => t.skillCasts);
 }
 
 // Offsets never split a simultaneous input or cross another step.
 export function shift(text, id, offset, period) {
-  const plan = JSON.parse(text);
-  const list = casts(plan);
-  const cast = list.find(c => c.id === id);
-  const from = startFrame(cast), to = from + offset;
-  if (to < 0 || to >= period || list.some(c => c !== cast &&
-      startFrame(c) >= Math.min(from, to) && startFrame(c) <= Math.max(from, to))) return null;
-  cast.placement.startFrame = to;
-  return JSON.stringify(plan);
+  return moveTogether(text, [id], [offset], period);
 }
 
 // Record complete counterfactual runs, leaving all player constraints and
@@ -179,7 +170,7 @@ export function probe(text, api, options, steps, radius, sizes) {
   const selected = ids.map(id => {
     const cast = list.find(c => c.id === id);
     const track = plan.scenarios[0].tracks.find(t => t.skillCasts.includes(cast));
-    const frame = startFrame(cast);
+    const frame = cast.placement.startFrame;
     const input = { operator: track.operator.operatorSlug, action: cast.source.action, skillKey: cast.source.skillKey };
     return { id, frame, input };
   });

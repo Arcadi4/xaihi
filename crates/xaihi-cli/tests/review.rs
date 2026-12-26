@@ -330,6 +330,7 @@ fn grid_must_be_complete_and_consistent_even_for_failed_baselines() {
         );
         assert_eq!(out.status.code(), Some(1));
         assert!(out.stdout.is_empty());
+        String::from_utf8(out.stderr).unwrap()
     };
     for (path, value) in [
         ("/runs", json!([])),
@@ -347,10 +348,14 @@ fn grid_must_be_complete_and_consistent_even_for_failed_baselines() {
     }
     let mut joint = grid();
     joint["runs"][2]["report"]["endaxisData"] = json!("a".repeat(64));
-    bad(&joint);
+    let error = bad(&joint);
+    assert!(error.contains("runs[2] deltas=[-1, 1]"), "{error}");
+    assert!(error.contains("endaxisData"));
     let mut single = batch();
     single["base"]["endaxisData"] = json!("b".repeat(64));
-    bad(&single);
+    let error = bad(&single);
+    assert!(error.contains("runs[0] delta=-2"), "{error}");
+    assert!(error.contains("endaxisData"));
 }
 
 #[test]

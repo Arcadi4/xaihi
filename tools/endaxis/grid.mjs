@@ -10,10 +10,12 @@ export function moveTogether(text, ids, deltas, period) {
     const frame = c.placement.startFrame;
     const to = frame + (offsets.get(c.id) ?? 0);
     if (to < 0 || to >= period || (frame === prev ? to !== moved : to <= moved)) return null;
+    offsets.delete(c.id);
     c.placement.startFrame = to;
     prev = frame;
     moved = to;
   }
+  if (offsets.size) throw Error('需要原轴中存在的动作 ID');
   return JSON.stringify(plan);
 }
 

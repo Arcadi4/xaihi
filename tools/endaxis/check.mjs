@@ -62,6 +62,10 @@ wrongWeapon.members[0].loadout[0].id = 'wpn_sword_0005';
 assert.throws(() => convert(wrongWeapon, api), /weapon/i);
 if (process.argv.includes('--battle')) {
   const { backend, rehearse, probe, shift } = await import('./loop.mjs');
+  assert.throws(() => shift(text, 'absent', 1, 300), /ID/);
+  assert.equal(shift(text, 'step-1', 24, 300), null);
+  assert.equal(shift(text, 'step-1', 25, 300), null);
+  assert.equal(shift(text, 'step-1', 23, 300), moveTogether(text, pair, [23, 0], 300));
   const engine = await backend(process.argv[2]);
   const options = { period: 1080, cycles: 3, hp: 10000000 };
   const cold = { ...sheet, steps: ['战技', '终结'].map(action => ({ slot: 1, action })) };

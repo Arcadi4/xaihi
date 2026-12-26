@@ -194,17 +194,27 @@ fn baseline(raw: Value) -> Result<Observation, Failure> {
     Ok(base)
 }
 
-fn trial(raw: Value, base: &Observation) -> Result<Observation, Failure> {
-    let run = parse(raw)?;
-    if run.period != base.period
-        || run.origin != base.origin
-        || run.rounds.len() != base.rounds.len()
-        || run.rounds[0].planned != base.rounds[0].planned
-        || run.rounds[0].opening_sp != base.rounds[0].opening_sp
-    {
-        return Err(Failure::input("offset and baseline conditions differ"));
-    }
-    Ok(run)
+fn trial(raw: Value, base: &Observation, at: String) -> Result<Observation, Failure> {
+    let run = parse(raw).map_err(|e| Failure::input(format!("{at}: {}", e.message)))?;
+    let changed = if run.origin != base.origin {
+        base.origin
+            .as_object()
+            .and_then(|o| o.keys().find(|key| run.origin[*key] != base.origin[*key]))
+            .map_or("origin", String::as_str)
+    } else if run.period != base.period {
+        "period"
+    } else if run.rounds.len() != base.rounds.len() {
+        "cycles"
+    } else if run.rounds[0].planned != base.rounds[0].planned {
+        "planned"
+    } else if run.rounds[0].opening_sp != base.rounds[0].opening_sp {
+        "openingSp"
+    } else {
+        return Ok(run);
+    };
+    Err(Failure::input(format!(
+        "{at}: offset and baseline conditions differ ({changed})"
+    )))
 }
 
 pub(super) fn scan(path: &Path, checks: &Checks) -> Result<Value, Failure> {
@@ -230,9 +240,9 @@ pub(super) fn scan(path: &Path, checks: &Checks) -> Result<Value, Failure> {
         {
             return Err(Failure::input("invalid step or incomplete offset batch"));
         }
-        let mut runs = sample.runs.into_iter();
+        let mut runs = sample.runs.into_iter().enumerate();
         let mut probe = |delta| {
-            let run = runs
+            let (index, run) = runs
                 .next()
                 .ok_or_else(|| Failure::input("incomplete offset batch"))?;
             if run.delta != delta {
@@ -246,9 +256,14 @@ pub(super) fn scan(path: &Path, checks: &Checks) -> Result<Value, Failure> {
                 .checked_add_signed(delta)
                 .is_none_or(|f| f >= base.period)
             {
-                return Err(Failure::input("offset and baseline conditions differ"));
+                return Err(invalid("offset outside the period"));
             }
-            trial(run.report, &base).map(Some)
+            trial(
+                run.report,
+                &base,
+                format!("{} runs[{index}] delta={delta}", sample.id),
+            )
+            .map(Some)
         };
         if scan.valid() {
             scan.step(
