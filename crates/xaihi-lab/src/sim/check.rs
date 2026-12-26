@@ -6,12 +6,13 @@ impl Simulation<'_> {
         frame: Frame,
     ) -> Result<(), BlockReason> {
         let intervals = &self.program.timeline;
-        if let Some(i) = intervals.get(intervals.partition_point(|i| i.end <= frame.0)) {
-            if i.lock_inputs && i.start <= frame.0 {
-                return Err(BlockReason::InputLocked {
-                    until: Frame(i.end),
-                });
-            }
+        if let Some(i) = intervals.get(intervals.partition_point(|i| i.end <= frame.0))
+            && i.lock_inputs
+            && i.start <= frame.0
+        {
+            return Err(BlockReason::InputLocked {
+                until: Frame(i.end),
+            });
         }
         match kind {
             SimCommandKind::Action { slot, action } => self.check_action(slot, action, frame),
@@ -51,13 +52,13 @@ impl Simulation<'_> {
                 until: active.action_end,
             });
         }
-        if let Some(cooldown) = actor.cooldowns[action.index()].as_ref() {
-            if cooldown.ready > frame {
-                return Err(BlockReason::OnCooldown {
-                    action,
-                    ready_at: cooldown.ready,
-                });
-            }
+        if let Some(cooldown) = actor.cooldowns[action.index()].as_ref()
+            && cooldown.ready > frame
+        {
+            return Err(BlockReason::OnCooldown {
+                action,
+                ready_at: cooldown.ready,
+            });
         }
         if def.requirement.is_some() {
             let ready = actor.combo_ready_until[action.index()].is_some_and(|until| frame < until);

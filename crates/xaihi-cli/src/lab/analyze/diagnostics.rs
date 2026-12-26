@@ -47,16 +47,14 @@ pub(crate) fn issues(input: &SimInput<'_>, result: &SimResult) -> Vec<String> {
                     until,
                     source_command,
                 } = e.kind
+                    && slot == s
+                    && action == a
+                    && e.frame < until
+                    && wait.start < until
+                    && e.frame < wait.until
+                    && ready_at >= until
                 {
-                    if slot == s
-                        && action == a
-                        && e.frame < until
-                        && wait.start < until
-                        && e.frame < wait.until
-                        && ready_at >= until
-                    {
-                        lines.push(format!("{}: {} opened [{},{until}); cooldown ready={ready_at}; window must end >= {} for this cooldown",c.id,command_id_label(result,source_command),e.frame,u64::from(ready_at.0)+1));
-                    }
+                    lines.push(format!("{}: {} opened [{},{until}); cooldown ready={ready_at}; window must end >= {} for this cooldown",c.id,command_id_label(result,source_command),e.frame,u64::from(ready_at.0)+1));
                 }
             }
         }

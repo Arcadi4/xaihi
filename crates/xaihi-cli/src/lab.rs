@@ -296,13 +296,13 @@ fn read_axis(cli: &Cli, axis_path: &Path) -> Result<xai::AxisDoc, Failure> {
         xai::AxisReadError::Io(message) => Failure::input(message),
         xai::AxisReadError::Parse(error) => Failure::input(format_axis_error(axis_path, &error)),
     })?;
-    if let Some(override_pack) = &cli.pack {
-        if override_pack != &doc.pack_id {
-            return Err(Failure::input(format!(
-                "axis selects pack '{}', but --pack '{}' was given",
-                doc.pack_id, override_pack
-            )));
-        }
+    if let Some(override_pack) = &cli.pack
+        && override_pack != &doc.pack_id
+    {
+        return Err(Failure::input(format!(
+            "axis selects pack '{}', but --pack '{}' was given",
+            doc.pack_id, override_pack
+        )));
     }
     Ok(doc)
 }

@@ -189,11 +189,10 @@ pub(crate) fn cycles(
                 CommandOutcome::Accepted { frame: a, .. },
                 CommandOutcome::Accepted { frame: b, .. },
             ) = (&r.commands[prefix + j].outcome, &c.outcome)
+                && a.0 != b.0 - offset
             {
-                if a.0 != b.0 - offset {
-                    first_shift
-                        .get_or_insert_with(|| format!("{} start {} -> {}", c.id, a, b.0 - offset));
-                }
+                first_shift
+                    .get_or_insert_with(|| format!("{} start {} -> {}", c.id, a, b.0 - offset));
             }
         }
     }

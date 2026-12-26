@@ -527,10 +527,10 @@ impl Program {
         if self.team_sp_max.is_some_and(|max| max <= 0) {
             return Err("team SP max must be positive".to_string());
         }
-        if let Some(regen) = self.team_sp_regen {
-            if regen.amount <= 0 || regen.every_frames == 0 {
-                return Err("team SP regeneration must be positive".to_string());
-            }
+        if let Some(regen) = self.team_sp_regen
+            && (regen.amount <= 0 || regen.every_frames == 0)
+        {
+            return Err("team SP regeneration must be positive".to_string());
         }
         Ok(())
     }

@@ -165,10 +165,10 @@ impl<'a> Round<'a> {
         starts.sort_unstable();
         let closest = starts.windows(2).min_by_key(|s| s[1].0 - s[0].0);
         let gap = closest.map(|s| s[1].0 - s[0].0);
-        if let (Some(pair), Some(min)) = (closest, o.min_gap) {
-            if pair[1].0 - pair[0].0 < min {
-                issues.push(format!("start spacing {} -> {}", pair[0].1, pair[1].1));
-            }
+        if let (Some(pair), Some(min)) = (closest, o.min_gap)
+            && pair[1].0 - pair[0].0 < min
+        {
+            issues.push(format!("start spacing {} -> {}", pair[0].1, pair[1].1));
         }
         if commands.is_empty() {
             issues.push("empty rotation".into());

@@ -446,14 +446,14 @@ pub fn parse_axis(text: &str) -> Result<AxisDoc, AxisError> {
 
     let mut explicit_ids = HashSet::new();
     for command in &raw_commands {
-        if let Some(id) = command.id {
-            if !explicit_ids.insert(id) {
-                return Err(AxisError::new(
-                    command.line,
-                    command.col,
-                    format!("duplicate command id '{id}'"),
-                ));
-            }
+        if let Some(id) = command.id
+            && !explicit_ids.insert(id)
+        {
+            return Err(AxisError::new(
+                command.line,
+                command.col,
+                format!("duplicate command id '{id}'"),
+            ));
         }
     }
     // Generated IDs increase monotonically. Only explicit IDs can collide.
@@ -617,10 +617,10 @@ fn parse_command<'a>(
 }
 
 fn parse_slot(text: &str, line_number: usize, col: usize) -> Result<Option<SlotId>, AxisError> {
-    if text.len() == 1 {
-        if let Some(slot) = SlotId::from_letter(text.chars().next().unwrap_or('\0')) {
-            return Ok(Some(slot));
-        }
+    if text.len() == 1
+        && let Some(slot) = SlotId::from_letter(text.chars().next().unwrap_or('\0'))
+    {
+        return Ok(Some(slot));
     }
     if text.is_empty() {
         return Err(AxisError::new(line_number, col, "slot name is empty"));

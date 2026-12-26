@@ -49,7 +49,7 @@ enum Command {
     },
     #[cfg(feature = "lab")]
     #[command(flatten)]
-    Lab(lab::Command),
+    Lab(Box<lab::Command>),
 }
 
 #[derive(Subcommand)]

@@ -86,12 +86,11 @@ pub(crate) fn timing(
                 if let EventKind::Hit {
                     command, modifiers, ..
                 } = &e.kind
+                    && command.0 == g
                 {
-                    if command.0 == g {
-                        hits += 1;
-                        if modifiers.iter().any(|(s, _)| *s == status) {
-                            covered += 1;
-                        }
+                    hits += 1;
+                    if modifiers.iter().any(|(s, _)| *s == status) {
+                        covered += 1;
                     }
                 }
             }

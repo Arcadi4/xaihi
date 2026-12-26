@@ -1,17 +1,17 @@
 use super::*;
 pub fn resolve_axis(doc: &AxisDoc, program: &Program) -> Result<ResolvedAxis, Vec<AxisIssue>> {
     let mut issues = Vec::new();
-    if let Some(max) = program.team_sp_max {
-        if doc.initial_sp > max {
-            issues.push(AxisIssue {
-                line: 0,
-                col: 1,
-                message: format!(
-                    "initial sp {} exceeds pack team_sp_max {}",
-                    doc.initial_sp, max
-                ),
-            });
-        }
+    if let Some(max) = program.team_sp_max
+        && doc.initial_sp > max
+    {
+        issues.push(AxisIssue {
+            line: 0,
+            col: 1,
+            message: format!(
+                "initial sp {} exceeds pack team_sp_max {}",
+                doc.initial_sp, max
+            ),
+        });
     }
     if doc.pack_id != program.pack_id {
         issues.push(AxisIssue {
@@ -82,24 +82,21 @@ pub fn resolve_axis(doc: &AxisDoc, program: &Program) -> Result<ResolvedAxis, Ve
                     ),
                 });
             }
-            if let Some(slot) = &doc.slots[index] {
-                if let Some(operator) = program
+            if let Some(slot) = &doc.slots[index]
+                && let Some(operator) = program
                     .operator_index(&slot.operator)
                     .and_then(|id| program.operator(id))
-                {
-                    if let Some(max) = operator.energy_max {
-                        if energy.value as f64 > max {
-                            issues.push(AxisIssue {
-                                line: energy.line,
-                                col: energy.col,
-                                message: format!(
-                                    "initial energy {} exceeds operator '{}' energy_max {}",
-                                    energy.value, slot.operator, max
-                                ),
-                            });
-                        }
-                    }
-                }
+                && let Some(max) = operator.energy_max
+                && energy.value as f64 > max
+            {
+                issues.push(AxisIssue {
+                    line: energy.line,
+                    col: energy.col,
+                    message: format!(
+                        "initial energy {} exceeds operator '{}' energy_max {}",
+                        energy.value, slot.operator, max
+                    ),
+                });
             }
         }
     }

@@ -201,13 +201,13 @@ fn validate_input(input: &SimInput<'_>) -> Result<(), SimError> {
     if input.initial_sp < 0 {
         return Err(SimError::new("initial sp must be non-negative"));
     }
-    if let Some(max) = input.program.team_sp_max {
-        if input.initial_sp > max {
-            return Err(SimError::new(format!(
-                "initial sp {} exceeds pack team_sp_max {}",
-                input.initial_sp, max
-            )));
-        }
+    if let Some(max) = input.program.team_sp_max
+        && input.initial_sp > max
+    {
+        return Err(SimError::new(format!(
+            "initial sp {} exceeds pack team_sp_max {}",
+            input.initial_sp, max
+        )));
     }
     let main_index = input
         .main
@@ -223,13 +223,13 @@ fn validate_input(input: &SimInput<'_>) -> Result<(), SimError> {
         return Err(SimError::new("enemy reference is out of range"));
     }
     for (index, slot) in input.slots.iter().enumerate() {
-        if let Some(operator) = slot.operator {
-            if operator.0 >= input.program.operators.len() {
-                return Err(SimError::new(format!(
-                    "slot {} operator reference is out of range",
-                    SlotId(index as u8)
-                )));
-            }
+        if let Some(operator) = slot.operator
+            && operator.0 >= input.program.operators.len()
+        {
+            return Err(SimError::new(format!(
+                "slot {} operator reference is out of range",
+                SlotId(index as u8)
+            )));
         }
         for gear in &slot.gears {
             if gear.0 >= input.program.gear.len() {
@@ -245,19 +245,17 @@ fn validate_input(input: &SimInput<'_>) -> Result<(), SimError> {
                 SlotId(index as u8)
             )));
         }
-        if let Some(operator_id) = slot.operator {
-            if let Some(operator) = input.program.operator(operator_id) {
-                if let Some(max) = operator.energy_max {
-                    if slot.initial_energy as f64 > max {
-                        return Err(SimError::new(format!(
-                            "slot {} initial energy {} exceeds operator energy_max {}",
-                            SlotId(index as u8),
-                            slot.initial_energy,
-                            max
-                        )));
-                    }
-                }
-            }
+        if let Some(operator_id) = slot.operator
+            && let Some(operator) = input.program.operator(operator_id)
+            && let Some(max) = operator.energy_max
+            && slot.initial_energy as f64 > max
+        {
+            return Err(SimError::new(format!(
+                "slot {} initial energy {} exceeds operator energy_max {}",
+                SlotId(index as u8),
+                slot.initial_energy,
+                max
+            )));
         }
     }
 
@@ -570,19 +568,19 @@ impl<'a> Simulation<'a> {
                 let ready = self.state.actors[index].cooldowns[code.index()]
                     .as_ref()
                     .map(|cooldown| (cooldown.ready, cooldown.command));
-                if let Some((ready, command)) = ready {
-                    if ready <= frame {
-                        self.state.actors[index].cooldowns[code.index()] = None;
-                        self.sink.emit(
-                            frame,
-                            Phase::Clock,
-                            EventKind::CooldownReady {
-                                slot,
-                                action: code,
-                                command,
-                            },
-                        );
-                    }
+                if let Some((ready, command)) = ready
+                    && ready <= frame
+                {
+                    self.state.actors[index].cooldowns[code.index()] = None;
+                    self.sink.emit(
+                        frame,
+                        Phase::Clock,
+                        EventKind::CooldownReady {
+                            slot,
+                            action: code,
+                            command,
+                        },
+                    );
                 }
             }
         }
@@ -601,29 +599,30 @@ impl<'a> Simulation<'a> {
     }
 
     fn phase_boundary(&mut self, frame: Frame) {
-        if let Some(regen) = self.program.team_sp_regen {
-            if frame.0 > 0 && frame.0.is_multiple_of(regen.every_frames) {
-                let before = self.state.sp;
-                let max = self.program.team_sp_max.unwrap_or(i64::MAX);
-                let after = before.saturating_add(regen.amount).min(max);
-                self.state.sp_lost = self
-                    .state
-                    .sp_lost
-                    .saturating_add(regen.amount.saturating_sub(after - before).max(0) as u64);
-                if after != before {
-                    self.state.sp = after;
-                    self.sink.emit(
-                        frame,
-                        Phase::Boundary,
-                        EventKind::ResourceChanged {
-                            scope: ResourceScope::TeamSp,
-                            before: before as f64,
-                            after: after as f64,
-                            reason: ResourceReason::SpRegen,
-                            source_command: None,
-                        },
-                    );
-                }
+        if let Some(regen) = self.program.team_sp_regen
+            && frame.0 > 0
+            && frame.0.is_multiple_of(regen.every_frames)
+        {
+            let before = self.state.sp;
+            let max = self.program.team_sp_max.unwrap_or(i64::MAX);
+            let after = before.saturating_add(regen.amount).min(max);
+            self.state.sp_lost = self
+                .state
+                .sp_lost
+                .saturating_add(regen.amount.saturating_sub(after - before).max(0) as u64);
+            if after != before {
+                self.state.sp = after;
+                self.sink.emit(
+                    frame,
+                    Phase::Boundary,
+                    EventKind::ResourceChanged {
+                        scope: ResourceScope::TeamSp,
+                        before: before as f64,
+                        after: after as f64,
+                        reason: ResourceReason::SpRegen,
+                        source_command: None,
+                    },
+                );
             }
         }
 
@@ -732,15 +731,15 @@ impl<'a> Simulation<'a> {
             if !self.releases.is_empty() {
                 let end = frame.0 + 1;
                 for code in ActionCode::ALL {
-                    if let Some(cd) = &actor.cooldowns[code.index()] {
-                        if cd.ready.0 > end {
-                            remaining.push((format!("cd-{code}"), cd.ready.0 - end));
-                        }
+                    if let Some(cd) = &actor.cooldowns[code.index()]
+                        && cd.ready.0 > end
+                    {
+                        remaining.push((format!("cd-{code}"), cd.ready.0 - end));
                     }
-                    if let Some(until) = actor.combo_ready_until[code.index()] {
-                        if until.0 > end {
-                            remaining.push((format!("window-{code}"), until.0 - end));
-                        }
+                    if let Some(until) = actor.combo_ready_until[code.index()]
+                        && until.0 > end
+                    {
+                        remaining.push((format!("window-{code}"), until.0 - end));
                     }
                 }
                 for (gear, state) in actor.gears.iter().zip(&actor.triggers) {
