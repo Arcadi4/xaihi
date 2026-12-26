@@ -30,7 +30,7 @@ use crate::xai::{
 #[command(
     name = "xaihi",
     version,
-    about = "Offline team planning, frame simulation and rotation review for agents"
+    about = "Offline battle research, team planning and rotation experiments for agents"
 )]
 struct Cli {
     /// Directory containing dev TOML packs (default: $XAIHI_PACK_DIR or fixtures/packs)
@@ -55,6 +55,8 @@ enum Command {
     Guide,
     /// Check per-round constraints on a native axis or an external battle report
     Review(review::Options),
+    /// Measure frame-by-frame tolerance around fixed inputs without choosing a strategy
+    Tolerance(review::tolerance::Options),
     /// Replay candidate teams and loadouts under common constraints
     Evaluate(planning::Evaluation),
     /// Query local packs or refresh the AKEData raw cache
@@ -259,6 +261,7 @@ fn run(cli: &Cli) -> Result<(), Failure> {
             Ok(())
         }
         Command::Review(opts) => review::run(cli, opts),
+        Command::Tolerance(opts) => review::tolerance::run(cli, opts),
         Command::Evaluate(opts) => planning::evaluate(cli, opts),
         Command::Data { command } => run_data(cli, command),
         Command::Equip { command } => run_equip(cli, command),

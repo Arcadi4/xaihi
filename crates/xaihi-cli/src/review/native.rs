@@ -1,15 +1,21 @@
-use super::{Observation, Round};
+use super::{Checks, Observation, Round, tolerance::Scan};
 use crate::{
     Cli, Failure, analyze, build_input, common::outcome_label, experiments, prepare_axis,
     run_simulation,
 };
 use serde_json::json;
-use std::path::Path;
-use xaihi_core::{CommandCode, CommandOutcome, EventKind, Frame, RandomMode};
+use std::{collections::HashSet, path::Path};
+use xaihi_core::{
+    CommandCode, CommandOutcome, CommandTrigger, EventKind, Frame, RandomMode, SimInput,
+};
 
 pub(super) fn simulate(cli: &Cli, path: &Path, cycles: u32) -> Result<Observation, Failure> {
     let (program, axis) = prepare_axis(cli, path)?;
-    let mut input = build_input(&program, axis, RandomMode::Expected);
+    observe(build_input(&program, axis, RandomMode::Expected), cycles)
+}
+
+fn observe(mut input: SimInput<'_>, cycles: u32) -> Result<Observation, Failure> {
+    let program = input.program;
     let period = input.end_frame.0;
     let size = input.commands.len();
     if size == 0 || period == 0 {
@@ -86,4 +92,59 @@ pub(super) fn simulate(cli: &Cli, path: &Path, cycles: u32) -> Result<Observatio
         final_sp: sp,
         problems,
     })
+}
+
+pub(super) fn scan(
+    cli: &Cli,
+    axis: &Path,
+    steps: &[String],
+    radius: u16,
+    cycles: u32,
+    checks: &Checks,
+) -> Result<serde_json::Value, Failure> {
+    let (program, axis) = prepare_axis(cli, axis)?;
+    let trials = 1 + 2 * usize::from(radius) * steps.len();
+    if !axis.explicit_ids
+        || radius == 0
+        || trials > 4096
+        || steps.iter().collect::<HashSet<_>>().len() != steps.len()
+    {
+        return Err(Failure::input(
+            "use explicit IDs, distinct steps, a positive radius and at most 4096 trials",
+        ));
+    }
+    let input = build_input(&program, axis, RandomMode::Expected);
+    experiments::budget(
+        input.end_frame.0,
+        input.commands.len(),
+        cycles.saturating_pow(2) * trials as u32,
+    )?;
+    let base = observe(input.clone(), cycles)?;
+    let mut scan = Scan::new(&base, radius, checks);
+    for id in steps {
+        let Some((i, cmd)) = input.commands.iter().enumerate().find(|(_, c)| c.id == *id) else {
+            return Err(Failure::input(format!("unknown command {id}")));
+        };
+        let CommandTrigger::At(Frame(from)) = cmd.trigger else {
+            return Err(Failure::input(format!("{id} requires an at= frame")));
+        };
+        if !scan.valid() {
+            continue;
+        }
+        scan.step(id, from, |delta| {
+            let Some(to) = from.checked_add_signed(delta) else {
+                return Ok(None);
+            };
+            let interval = from.min(to)..=from.max(to);
+            if to >= input.end_frame.0 || input.commands.iter().enumerate().any(|(j, c)| {
+                j != i && matches!(c.trigger, CommandTrigger::At(Frame(t)) if interval.contains(&t))
+            }) {
+                return Ok(None);
+            }
+            let mut trial = input.clone();
+            trial.commands[i].trigger = CommandTrigger::At(Frame(to));
+            observe(trial, cycles).map(Some)
+        })?;
+    }
+    Ok(scan.finish())
 }

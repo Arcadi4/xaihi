@@ -41,27 +41,12 @@ pub(crate) struct RoundLimits {
 }
 
 impl RoundLimits {
-    pub(crate) fn check(
-        &self,
-        planned: usize,
-        combos: u64,
-        switches: Option<usize>,
-    ) -> Vec<String> {
-        let mut issues = Vec::new();
-        if let Some(max) = self.max_switches {
-            match switches {
-                None => issues.push("switch count unavailable".into()),
-                Some(n) if n > max => issues.push("switch count".into()),
-                _ => {}
-            }
+    pub(crate) fn requirements(&self) -> research::Requirements {
+        research::Requirements {
+            min_combos: self.min_combos,
+            max_inputs: self.max_inputs,
+            max_switches: self.max_switches,
         }
-        if self.max_inputs.is_some_and(|limit| planned > limit) {
-            issues.push("input count".into());
-        }
-        if self.min_combos.is_some_and(|n| combos < n) {
-            issues.push("insufficient combos".into());
-        }
-        issues
     }
 }
 
@@ -211,7 +196,13 @@ impl<'a> Round<'a> {
         if commands.is_empty() {
             issues.push("empty rotation".into());
         }
-        issues.extend(o.rounds.check(commands.len(), used, Some(switches)));
+        issues.extend(
+            o.rounds
+                .requirements()
+                .check(commands.len(), used, Some(switches))
+                .into_iter()
+                .map(String::from),
+        );
         Check {
             issues,
             last: starts.last().map(|s| s.0),

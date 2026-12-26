@@ -1,13 +1,13 @@
 //! Backend-neutral checks on observed rounds. Combat rules belong to the producer.
 mod endaxis;
 mod native;
+pub(crate) mod tolerance;
 
 use crate::{Cli, Failure, planning::RoundLimits};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, path::PathBuf};
-
-const EPS: f64 = 1e-6;
+use std::path::PathBuf;
+use xaihi_core::research;
 
 #[derive(clap::Args)]
 pub(crate) struct Options {
@@ -83,25 +83,40 @@ pub(crate) fn run(cli: &Cli, opts: &Options) -> Result<(), Failure> {
     Ok(())
 }
 
+struct Assessment<'a> {
+    first: Option<&'a Value>,
+    violations: Vec<Value>,
+    delta: f64,
+    last: Option<f64>,
+    declining: bool,
+}
+
+impl Assessment<'_> {
+    fn passed(&self) -> bool {
+        self.first.is_none() && self.violations.is_empty()
+    }
+}
+
 impl Observation {
-    fn review(&self, checks: &Checks) -> Value {
+    fn assess(&self, checks: &Checks) -> Assessment<'_> {
         let rows = &self.rounds;
-        let mut by_reason = BTreeMap::<String, Vec<u32>>::new();
-        for r in rows {
-            for reason in checks.limits.check(r.planned, r.combos, r.switches) {
-                by_reason.entry(reason).or_default().push(r.round);
-            }
-        }
-        let mut violations: Vec<_> = by_reason
+        let rounds = rows.iter().map(|r| research::Round {
+            planned: r.planned,
+            combos: r.combos,
+            switches: r.switches,
+            closing_sp: r.closing_sp,
+        });
+        let findings =
+            checks
+                .limits
+                .requirements()
+                .assess(rounds, rows[0].opening_sp, self.final_sp);
+        let declining = findings.declining();
+        let mut violations: Vec<_> = findings
+            .failed_rounds
             .into_iter()
             .map(|(reason, rounds)| json!({"reason":reason,"rounds":rounds}))
             .collect();
-        let delta = self.final_sp - rows[0].opening_sp;
-        let last = rows
-            .windows(2)
-            .next_back()
-            .map(|w| w[1].closing_sp - w[0].closing_sp);
-        let declining = delta < -EPS || last.is_some_and(|d| d < -EPS);
         if checks.no_sp_loss && declining {
             violations.push(json!({"reason":"SP decline"}));
         }
@@ -109,18 +124,30 @@ impl Observation {
             .problems
             .iter()
             .min_by_key(|p| p["frame"].as_u64().unwrap_or(u64::MAX));
+        Assessment {
+            first,
+            violations,
+            delta: findings.sp_delta,
+            last: findings.last_delta,
+            declining,
+        }
+    }
+
+    fn review(&self, checks: &Checks) -> Value {
+        let rows = &self.rounds;
+        let assessment = self.assess(checks);
         let mut result = json!({
             "schema":"xaihi.review.v1", "origin":self.origin,
             "limits":checks.limits, "noSpLoss":checks.no_sp_loss,
-            "ok":first.is_none() && violations.is_empty(), "executionOk":first.is_none(),
+            "ok":assessment.passed(), "executionOk":assessment.first.is_none(),
             "fps":self.fps, "period":self.period, "cycles":rows.len(),
             "planned":rows.iter().map(|r| r.planned).sum::<usize>(),
             "started":rows.iter().map(|r| r.started).sum::<usize>(),
             "combos":rows.iter().map(|r| r.combos).sum::<u64>(),
             "damageCasts":rows.iter().map(|r| r.damage_casts).sum::<usize>(),
             "switches":rows.iter().map(|r| r.switches).sum::<Option<usize>>(),
-            "spDelta":delta, "lastDelta":last, "spDecline":declining,
-            "problemCount":self.problems.len(), "firstProblem":first, "violations":violations,
+            "spDelta":assessment.delta, "lastDelta":assessment.last, "spDecline":assessment.declining,
+            "problemCount":self.problems.len(), "firstProblem":assessment.first, "violations":assessment.violations,
             "sustainability":"unproven"
         });
         if checks.rounds {

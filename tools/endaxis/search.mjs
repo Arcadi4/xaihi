@@ -1,27 +1,10 @@
 // Keep the team and action sequence fixed. Only the battle kernel decides legality.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { backend, rehearse } from './loop.mjs';
+import { backend, rehearse, shift, casts, MAX_PROBES } from './loop.mjs';
 
-export const MAX_PROBES = 128;
+export { MAX_PROBES };
 const movable = new Set(['SkillCostUnavailableAtStart', 'ComboWindowUnavailableAtStart']);
-const frame = cast => cast.placement.startFrame;
-
-function casts(plan) {
-  return plan.scenarios[0].tracks.flatMap(t => t.skillCasts);
-}
-
-// Offsets never split a simultaneous input or cross another step.
-function shift(text, id, offset, period) {
-  const plan = JSON.parse(text);
-  const list = casts(plan);
-  const cast = list.find(c => c.id === id);
-  const from = frame(cast), to = from + offset;
-  if (to < 0 || to >= period || list.some(c => c !== cast &&
-      frame(c) >= Math.min(from, to) && frame(c) <= Math.max(from, to))) return null;
-  cast.placement.startFrame = to;
-  return JSON.stringify(plan);
-}
 
 function samples(text, vary) {
   if (vary === undefined) return [];
@@ -52,7 +35,7 @@ function* openings(text, scan, edits = []) {
   if (!scan.block || edits.length > scan.block.edits.length) scan.block = { issue, edits };
   if (!movable.has(issue.event)) return;
   const cast = casts(JSON.parse(text)).find(c => 'r1-' + c.id === issue.id);
-  if (!cast || frame(cast) !== issue.frame) return;
+  if (!cast || cast.placement.startFrame !== issue.frame) return;
   for (let offset = stride; offset <= delay && scan.remaining; offset += stride) {
     const next = shift(text, cast.id, offset, min);
     if (!next) break;

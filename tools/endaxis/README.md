@@ -46,6 +46,18 @@ bun --no-install tools/endaxis/loop.mjs single.endaxis.json --source /path/to/En
 
 将第 2 步检查产生的报告交给 `xaihi review endaxis --report report.json --min-combos 2 --max-switches 0 --no-sp-loss` 可另外核对操作条件。新报告格式为 `xaihi.endaxis.loop.v1`，含帧率、初始技力和逐轮自动切人次数。旧报告缺少切人数据时，零切人约束无法通过。复跑失败的报告同样可以分析。
 
+## 逐帧偏移实验
+
+对于文末的米米诺单轮项目，用独立战斗环境生成一次完整样本，再在离线 CLI 里验收。下例分别移动余烬战技和米米诺连携，其他动作固定。
+
+```sh
+bun --no-install tools/endaxis/loop.mjs single.endaxis.json --source /path/to/Endaxis \
+  --period 915 --cycles 18 --hp 10000000 --steps step-3,step-4 --radius 31 > offsets.json
+xaihi tolerance endaxis --report offsets.json --min-combos 2 --max-inputs 15 --max-switches 0 --no-sp-loss
+```
+
+`--steps` 与 `--radius` 成对使用，不能同时指定 `--out`。含原轴最多 128 个位置。每个动作按偏移从负到正逐帧复跑，跳过 0。所有轮次给该动作相同偏移。报告 `xaihi.offsets.v1` 保留原轴 `base` 和 `samples[].runs[]` 的 `delta`、`report`。会改变动作顺序、拆开同帧输入或越出周期时该点的报告为 null。生成完整样本退出 0，即使其中有失败。检查原轴和容错须读取[验收结果](../../docs/backends.md#逐帧测操作余量)。改验收阈值可以重复使用样本，改构筑、周期、轮数或动作需要重新跑。
+
 ## 循环搜索
 
 已有能导入的单轮项目、还没定循环长度时，用 `search.mjs` 复用上面的战斗检查。以下示例对应文末的 15 动作轴，原始四动作导入示例缺少触发条件，单靠调整时间无法补齐。
@@ -100,3 +112,5 @@ bun --no-install tools/endaxis/variants.mjs single.endaxis.json --source /path/t
 930 帧周期连续 18 轮通过。900 帧周期在第 14 轮第 11965 帧首次报告技力不足。旧四动作起手在第 105 帧缺少米米诺连携窗口，即使显示起手也不能当作有效。改变配装或目标会改变失衡与技能替换时点，需重新验证。
 
 在上述配装和测试时限下，901 至 903 帧能完成 18 轮，但技力持续下降。904 帧和 915 帧都通过了上面的 8 个偏移样本，18 轮技力分别净增约 1.13 和 53.93。930 帧若把米米诺连携固定提前 30 帧，第 7 轮第一段普攻会被替换为处决（`finisher`）。对日常轴可优先保留技力和操作余量。
+
+按上面的逐帧偏移实验复核了 915 和 930 帧两种周期。原轴均通过。915 帧时两个动作各自的 −31 至 +31 帧全部通过。930 帧时余烬战技仍通过全部偏移，米米诺连携只在 −21 至 +31 帧连续通过。提前 22 帧时，第 7 轮第 6060 帧的普攻变为 `chr_0039_mimino_power_attack`。只看前三轮会漏掉这个问题。

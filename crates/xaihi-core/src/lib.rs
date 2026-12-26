@@ -1,6 +1,7 @@
 pub mod defs;
 pub mod event;
 pub mod ids;
+pub mod research;
 pub mod sim;
 pub mod timeline;
 

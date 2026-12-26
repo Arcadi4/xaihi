@@ -5,9 +5,13 @@ use std::{
 };
 
 fn run(args: &[&str], input: Option<&Value>) -> Output {
+    command("review", args, input)
+}
+
+fn command(name: &str, args: &[&str], input: Option<&Value>) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_xaihi"));
     cmd.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
-        .arg("review")
+        .arg(name)
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -204,4 +208,120 @@ fn malformed_and_mismatched_evidence_is_rejected() {
     bad(&json!({"ok":false,"winner":report()}));
     bad(&json!({"kind":"EndaxisProject"}));
     bad(&json!({"ok":true,"samples":[]}));
+}
+
+#[test]
+fn native_tolerance_finds_delayed_window_and_preserves_simultaneous_inputs() {
+    let scan = |axis, steps| {
+        command(
+            "tolerance",
+            &[
+                "native",
+                "--axis",
+                axis,
+                "--steps",
+                steps,
+                "--cycles",
+                "3",
+                "--radius",
+                "20",
+                "--min-combos",
+                "2",
+            ],
+            None,
+        )
+    };
+    let axis = "fixtures/axis/chain-ok.xai";
+    let result = parse(scan(axis, "combo_c"));
+    assert_eq!(result["schema"], "xaihi.tolerance.v1");
+    assert_eq!(result["baseline"]["ok"], true);
+    assert_eq!(result["ok"], false);
+    assert_eq!(result["testedMargin"], 1);
+    let step = &result["steps"][0];
+    assert_eq!(step["passingOffsets"], json!([[-1, 17]]));
+    assert_eq!(step["earlyFailure"]["firstProblem"]["frame"], 8);
+    assert_eq!(step["lateFailure"]["firstProblem"]["frame"], 28);
+    let tied = parse(scan(axis, "combo_b,burst_d,combo_c"));
+    assert_eq!(tied["testedMargin"], 0);
+    assert_eq!(tied["limitingSteps"], json!(["combo_b", "burst_d"]));
+    assert_eq!(tied["steps"][0]["lateFailure"]["event"], "ScheduleBoundary");
+    let miss = parse(scan("fixtures/axis/chain-miss.xai", "combo_c"));
+    assert_eq!(miss["baseline"]["ok"], false);
+    assert!(miss["testedMargin"].is_null());
+    assert_eq!(miss["steps"], json!([]));
+    assert!(!scan(axis, "combo_b,combo_b").status.success());
+    assert!(!scan(axis, "missing").status.success());
+    assert!(
+        !scan("fixtures/axis/acceptance.xai", "c_a1")
+            .status
+            .success()
+    );
+}
+
+fn batch() -> Value {
+    let mut changed = report();
+    changed["rounds"][1]["combos"] = json!(0);
+    json!({
+        "schema":"xaihi.offsets.v1","radius":2,"base":report(),
+        "samples":[{"id":"a","frame":10,"runs":[
+            {"delta":-2,"report":report()},{"delta":-1,"report":changed},
+            {"delta":1,"report":report()},{"delta":2,"report":report()}
+        ]}]
+    })
+}
+
+#[test]
+fn offline_limits_can_be_changed_without_new_battle_runs() {
+    let evidence = batch();
+    let check = |min| {
+        parse(command(
+            "tolerance",
+            &["endaxis", "--report", "-", "--min-combos", min],
+            Some(&evidence),
+        ))
+    };
+    let loose = check("0");
+    assert_eq!(loose["ok"], true);
+    assert_eq!(loose["testedMargin"], 2);
+    assert_eq!(loose["limitingSteps"], json!([]));
+    let strict = check("1");
+    assert_eq!(strict["ok"], false);
+    assert_eq!(strict["baseline"]["ok"], true);
+    assert_eq!(strict["testedMargin"], 0);
+    let step = &strict["steps"][0];
+    assert_eq!(step["passingOffsets"], json!([[-2, -2], [0, 2]]));
+    assert_eq!(step["earlyFailure"]["violations"][0]["rounds"], json!([2]));
+    assert_eq!(step["earlyFailure"]["delta"], -1);
+    let impossible = check("2");
+    assert_eq!(impossible["ok"], false);
+    assert_eq!(impossible["testedMargin"], Value::Null);
+    assert_eq!(impossible["steps"], json!([]));
+}
+
+#[test]
+fn offline_tolerance_requires_complete_consistent_samples_even_when_baseline_fails() {
+    let bad = |input: &Value| {
+        for min in ["0", "2"] {
+            let out = command(
+                "tolerance",
+                &["endaxis", "--report", "-", "--min-combos", min],
+                Some(input),
+            );
+            assert_eq!(out.status.code(), Some(1));
+            assert!(out.stdout.is_empty());
+        }
+    };
+    bad(&report());
+    for (path, value) in [
+        ("/radius", json!(1)),
+        ("/samples/0/runs/2/delta", json!(2)),
+        ("/samples/0/runs/2/report/period", json!(61)),
+        ("/samples/0/runs/3/report/enemyHp", json!(20000)),
+        ("/samples/0/frame", json!(0)),
+        ("/samples/0/runs", json!([])),
+    ] {
+        let mut raw = batch();
+        *raw.pointer_mut(path).unwrap() = value;
+        bad(&raw);
+    }
 }

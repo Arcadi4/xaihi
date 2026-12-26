@@ -32,4 +32,6 @@ description: 根据玩家干员、装备库存和操作偏好，使用 xaihi CLI
 
 已有复跑报告时直接用 `xaihi review endaxis --report report.json`，无需加载外部代码。原生包规则用 `xaihi review native --axis plan.xai --cycles 3`。两者按玩家要求选加 `--min-combos`、`--max-inputs`、`--max-switches` 和 `--no-sp-loss`。看 `origin`、`ok`、`firstProblem` 和 `violations`。别跨内核比较伤害或将一边的结论套到另一边。
 
+玩家在问轴能早按、晚按多少时，用 `xaihi tolerance native` 或 `xaihi tolerance endaxis`，按 [rotation.md](rotation.md) 读取连续余量。普通配队不用跑逐帧实验。
+
 仅当玩家明确要求配装、生成战斗轴、比较模拟结果或检查时间窗口时，先读同目录 [rotation.md](rotation.md)。只有本文件和 CLI 时，运行 `xaihi guide` 可读取相同指南。若输出截断，可用 `xaihi guide | sed -n '41,80p'` 按段读取。遵守数据包的支持范围，不用合成结果替代实战证据。

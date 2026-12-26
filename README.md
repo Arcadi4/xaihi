@@ -1,21 +1,23 @@
 # xaihi
 
-面向 Agent 的《明日方舟：终末地》排轴模拟器。给定构筑、初始资源和动作请求，xaihi 逐帧验证**动作能否执行、谁触发了连携、哪里错过了窗口**。玩家和 Agent 决定配队与策略，CLI 提供可复查的证据。
+面向 Agent 的《明日方舟：终末地》战斗研究与决策工具。玩家提出目标，Agent 根据持有名单与机制选择队伍、装备和打法。xaihi 用可复跑的实验回答**哪一轮会断、哪一步最怕按早、改动后要多切几次人**。
 
 当前支持用合成队伍验证配装、连携与多轮排轴，另提供[陈千语与大潘的破防连携案例](#破防连携)和佩丽卡单人参考包。[独立 Agent 盲测](fixtures/challenge/runs/1214-01/README.md)覆盖日常、极限和禁装三种合成场景。真实队伍的循环与伤害仍需客户端验证。
 
 [分析命令与效果定义](docs/analysis.md) · [开发计划与验收](docs/plan.md) · [设计契约](docs/design.md) · [Agent 使用指南](skills/xaihi/SKILL.md) · [参考数据的来源与限制](docs/data/perlica-r9.md)
 
-## 选模拟路径
+## 分配战斗结算与研究任务
 
-原生 Rust 内核用数据包验证自定义规则、触发链、队列和命中时状态。已有 Endaxis 战斗报告时，直接离线读报告，省去重新计算。两条路径都用 `review` 验收玩家提出的约束，输出带来源的 `xaihi.review.v1`。详见[内核分工、证据边界与许可核对](docs/backends.md)。
+常规队伍的技能分支、装备效果和失衡替换优先交给支持这些机制的独立战斗内核。已有 Endaxis 报告时，直接离线读取。需要隔离一个触发条件、改变活动规则或追踪命中时状态时，用原生 Rust 模拟器和对应规则包。两条路径都用 xaihi 的研究内核验收约束、测量操作余量。详见[内核分工、证据边界与许可核对](docs/backends.md)。
 
 ```sh
 xaihi review native --axis fixtures/axis/chain-ok.xai --cycles 3 --min-combos 2
 xaihi review endaxis --report report.json --min-combos 2 --max-switches 0 --no-sp-loss
+xaihi tolerance native --axis fixtures/axis/chain-ok.xai --steps combo_c --radius 20 --cycles 3 --min-combos 2
+xaihi tolerance endaxis --report offsets.json --min-combos 2 --max-switches 0 --no-sp-loss
 ```
 
-第二条读取可选适配器生成的复跑报告或成功搜索报告。CLI 本身无需 Bun、Endaxis 或网络。看 JSON 的 `ok` 判断是否通过，`origin` 区分本地模拟与导入记录。
+`review` 检查原轴。`tolerance` 把选中的动作逐个向前、向后移动，找出与原时点相连的通过区间。上面的合成轴中，C 的连携可早 1 帧、晚 17 帧。外部路径分别需要[单次报告或逐帧样本](tools/endaxis/README.md#连续复跑与循环检查)。读取报告无需 Bun、Endaxis 或网络。
 
 ## 单文件离线包
 
@@ -119,20 +121,21 @@ flowchart LR
     A[".xai 构筑与请求"] --> V["CLI 解析与校验"]
     B --> V
     B --> I["inspect / equip preview"]
-    V --> K["xaihi-core 逐帧模拟"]
+    V --> K["原生规则实验"]
     K --> E["语义事件记录"]
     E --> S["simulate 轨道与摘要"]
     E --> Q["analyze 定位问题"]
     E --> X["explain 追查原因"]
-    E --> N["review native"]
-    T["独立 Endaxis 环境"] --> F["复跑报告 JSON"]
-    F --> O["review endaxis"]
-    O --> B2["统一验收与来源标记"]
+    E --> N["原生观测"]
+    T["独立 Endaxis 环境"] --> F["复跑报告或逐帧样本"]
+    F --> O["外部观测"]
+    O --> B2["xaihi-core 研究模块<br/>条件验收与操作余量"]
     N --> B2
     B2 --> R
     Q --> R["Agent 调整请求"]
     X --> R
     R --> A
+    R --> T
 ```
 
 | 想回答的问题 | 入口 | 判断依据 |
@@ -141,7 +144,8 @@ flowchart LR
 | 轴写对了吗？ | `validate` | 静态校验通过后，仍需模拟检查运行时条件 |
 | 哪一段接不上？ | `analyze` | 触发链、未消费窗口、失败命令、资源区间 |
 | 为什么没接上？ | `explain`、`simulate --from … --to …` | 对照触发帧、窗口结束帧、冷却和动作占用 |
-| 能稳定循环吗？ | `analyze --cycles 5` | 逐轮核对资源、冷却和窗口；单次成功不足以证明稳定 |
+| 在指定轮数内能循环吗？ | `review`、原生 `analyze --cycles 5` | 逐轮核对执行结果与玩家条件，保留最早的失败证据 |
+| 连携早按半秒会怎样？ | `tolerance` | 结合报告帧率检查连续余量与最近失败位置 |
 
 反复改轴时用 `analyze --axis <文件> --compact`，保留全部指标，省略固定说明和重复失败详情。资源从初始值开始统计，每次变化都计入极值，包括同帧回充前的低点。轨道显示帧末状态，可能看不到这个低点。
 
@@ -236,19 +240,19 @@ cargo run -p xaihi-cli -- --pack-dir fixtures/packs --pack perlica-r9 data show 
 
 解析和校验错误带文件、行、列；`validate` 和 `inspect` 不运行模拟，后者只输出静态构筑与动作事实。
 
-## 开发夹具与边界
+## 原生模拟器的开发夹具与边界
 
 - **方法与输入分离**：`crates/` 只实现通用方法（帧模拟、触发原语、数据加载、校验、输出投影），不包含干员/队伍/装备数值或推荐；`fixtures/packs`、`fixtures/axis`、`fixtures/expected`、`docs/data` 都是输入。新增数据优先只加输入文件；只有缺少通用机制时才改代码，并用合成输入补测试。
 - `fixtures/packs/synthetic-core.toml` 是**开发夹具**，不是最终数据包格式，也不是游戏真值。数值全部是合成玩具数据。
 - `fixtures/packs/perlica-r9.toml` 是手工参考切片，来源为社区 wiki/时序资料，未做客户端验证；已近似接入 `E` 的 Final Strike 条件/5 秒窗口、SP 上限和固定周期回复、C/E 的终结技能量回充，但 `C` 的异常效果、充能效率/特殊充能、SP 暂停/修正、武器/装备/天赋等未建模，不能据此声称真实最优轴或最终伤害。
-- 最终 `.xpk` 数据包、真实数据导出/许可、Gate 0 仍未解决；`xaihi-pack` 的 `PackSource` 是后续替换的边界。
+- 现有 TOML 与 `.xaip` 通过 `xaihi-pack` 加载。图鉴的更新与战斗机制验证独立进行。
 - 内核只实现 `timeline` 时钟域；其他时钟域在加载时报不支持。伤害使用攻击 × 系数 × 可选暴击的玩具管线，不实现完整乘区。
 - 非主控 AI 普攻不建模；`M` 在本切片作为完整连段一次执行完，不建模输入缓冲、连招取消或原生 `X` 取消规则。
 - 当前装备支持静态攻击、冷却和按命中触发的持有者状态与回充。完整条件 DSL、套装、取消、角色独立时钟和完整伤害乘区尚未实现。循环目前采用整轴或指定命令开始的有限重放。
 
 ## 目录
 
-- `crates/xaihi-core`：无 I/O 的纯模拟内核与事件类型。
+- `crates/xaihi-core` 包含独立的 `research` 研究模块、原生规则模拟器与事件类型，均无 I/O。
 - `crates/xaihi-pack`：开发夹具加载与 `PackSource` 边界。
 - `crates/xaihi-cli`：参数解析、`.xai` 解析、校验、输出投影。
 - `skills/xaihi/SKILL.md`：agent 的基础使用与读表说明。

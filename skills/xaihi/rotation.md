@@ -6,6 +6,12 @@
 - 已有原生数据包和 `.xai` 时，用 `xaihi review native --axis 文件 --cycles 3` 连续验证。需要解释失败、实验规则、核对命中时的 Buff 或测试定帧偏移时，用下文原生命令。
 - 两者均可按每轮要求加 `--min-combos 2 --max-inputs 15 --max-switches 0`，要求技力不下降再加 `--no-sp-loss`，逐轮详情用 `--rounds`。阈值由玩家目标决定。读 `origin` 确认证据，`executionOk` 是执行检查，`ok` 还要求满足约束。失败看 `firstProblem` 与 `violations`。旧报告缺失的切人次数是未知。不要把两边的伤害、帧号或包内特殊规则互相套用。
 
+## 判断操作容错
+
+- 先确认原轴可执行。选择玩家关心的动作。原生用 `xaihi tolerance native --axis plan.xai --steps combo_c --radius 20 --cycles 3`。已有逐帧样本用 `xaihi tolerance endaxis --report offsets.json`。两者加上与原轴相同的约束。外部样本由 `loop.mjs` 加 `--steps step-3,step-4 --radius 31` 生成。单次报告和 `search.mjs --vary` 的几个采样点不足以证明中间每一帧。
+- 看 `baseline.ok`，失败先修原轴。报告 `limitingSteps`、各步 `early` 和 `late`，用 `baseline.fps` 换算秒数。遇到失败，指出移动了哪步、偏移多少、实际在哪轮哪步出错。若为 `ScheduleBoundary`，说明会改变顺序、拆开同帧或越界。顶层 `ok` 表示整个指定半径通过。
+- 只取与零相连的通过区间。测到半径仍通过时说“至少”。每次只改一个动作，每轮重复相同偏移。不要推断多个动作同时偏移、每轮抖动或无限循环。
+
 ## 玩家还要求配装、排轴或模拟时
 
 仅要求配装时检查装备库存与效果，给出取舍后结束。需要战斗轴时再走下列流程。玩家不需要写 CLI 参数。

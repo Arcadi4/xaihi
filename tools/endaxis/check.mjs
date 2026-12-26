@@ -37,7 +37,7 @@ const wrongWeapon = structuredClone(sheet);
 wrongWeapon.members[0].loadout[0].id = 'wpn_sword_0005';
 assert.throws(() => convert(wrongWeapon, api), /weapon/i);
 if (process.argv.includes('--battle')) {
-  const { backend, rehearse } = await import('./loop.mjs');
+  const { backend, rehearse, probe } = await import('./loop.mjs');
   const engine = await backend(process.argv[2]);
   const options = { period: 1080, cycles: 3, hp: 10000000 };
   // Forced casts can start without being legal.
@@ -65,6 +65,22 @@ if (process.argv.includes('--battle')) {
   assert(short.problems.some(p => p.event === 'SkillCostUnavailableAtStart' && p.frame > 915));
   assert.throws(() => rehearse(plan, engine, { ...options, period: 414 }), /周期内/);
   console.log('Endaxis continuous battle checks passed');
+
+  const offsets = probe(plan, engine, options, 'step-1,step-4', 1);
+  assert.equal(offsets.schema, 'xaihi.offsets.v1');
+  assert.deepEqual(offsets.base, report);
+  const [first, combo] = offsets.samples;
+  assert.deepEqual(first.runs[0], { delta: -1, report: null });
+  assert.equal(combo.frame, 340);
+  assert.deepEqual(combo.runs.map(r => r.delta), [-1, 1]);
+  for (const {delta, report} of combo.runs) {
+    const moved = convert(restart, api, { frames: '0,100,265,' + (340 + delta) + ',414' }).text;
+    assert.deepEqual(report, rehearse(moved, engine, options).report);
+  }
+  assert.throws(() => probe(plan, engine, options, 'step-3,step-4', 32), /128/);
+  assert.throws(() => probe(plan, engine, options, 'step-4,step-4', 1), /ID/);
+  assert.throws(() => probe(plan, engine, options, 'step-99', 1), /ID/);
+  console.log('Endaxis frame offset checks passed');
 
   const { search } = await import('./search.mjs');
   const grid = { min: 1020, max: 1080, stride: 15, cycles: 3, hp: 10000000 };

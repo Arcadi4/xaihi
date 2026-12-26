@@ -1,13 +1,15 @@
 //! Data-only boundary. No code, module paths or project definitions from a report are loaded.
-use super::{EPS, Observation, Round};
+use super::{Checks, Observation, Round, tolerance::Scan};
 use crate::Failure;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
+    collections::HashSet,
     fs::File,
     io::{self, BufReader},
     path::Path,
 };
+use xaihi_core::research::SP_EPSILON as EPS;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,14 +31,21 @@ fn invalid(reason: &str) -> Failure {
 }
 
 pub(super) fn read(path: &Path) -> Result<Observation, Failure> {
-    let mut raw: Value = if path == Path::new("-") {
+    parse(load(path)?)
+}
+
+fn load<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, Failure> {
+    if path == Path::new("-") {
         serde_json::from_reader(io::stdin().lock())
     } else {
         let file =
             File::open(path).map_err(|e| Failure::input(format!("{}: {e}", path.display())))?;
         serde_json::from_reader(BufReader::new(file))
     }
-    .map_err(|e| invalid(&e.to_string()))?;
+    .map_err(|e| invalid(&e.to_string()))
+}
+
+fn parse(mut raw: Value) -> Result<Observation, Failure> {
     let search = raw.get("winner").is_some();
     if search {
         let winner = &raw["winner"];
@@ -117,4 +126,85 @@ pub(super) fn read(path: &Path) -> Result<Observation, Failure> {
         final_sp: r.final_sp,
         problems: r.problems,
     })
+}
+
+#[derive(Deserialize)]
+struct Batch {
+    schema: String,
+    radius: u16,
+    base: Value,
+    samples: Vec<Sample>,
+}
+#[derive(Deserialize)]
+struct Sample {
+    id: String,
+    frame: u32,
+    runs: Vec<Run>,
+}
+#[derive(Deserialize)]
+struct Run {
+    delta: i32,
+    report: Value,
+}
+
+pub(super) fn scan(path: &Path, checks: &Checks) -> Result<Value, Failure> {
+    let batch: Batch = load(path)?;
+    let n = i32::from(batch.radius);
+    if batch.schema != "xaihi.offsets.v1"
+        || n == 0
+        || batch.samples.is_empty()
+        || batch.samples.len() * 2 * n as usize >= 128
+    {
+        return Err(Failure::input("invalid offset scope or budget"));
+    }
+    let base = parse(batch.base)?;
+    if base.origin["legacy"] != false || base.origin["source"] != "loop" {
+        return Err(Failure::input("expected a versioned loop baseline"));
+    }
+    let mut scan = Scan::new(&base, batch.radius, checks);
+    let mut ids = HashSet::new();
+    for sample in batch.samples {
+        if sample.id.is_empty()
+            || !ids.insert(sample.id.clone())
+            || sample.frame >= base.period
+            || sample.runs.len() != 2 * n as usize
+        {
+            return Err(Failure::input("invalid step or incomplete offset batch"));
+        }
+        let mut runs = sample.runs.into_iter();
+        let mut probe = |delta| {
+            let run = runs
+                .next()
+                .ok_or_else(|| Failure::input("incomplete offset batch"))?;
+            if run.delta != delta {
+                return Err(Failure::input("expected ordered, consecutive offsets"));
+            }
+            if run.report.is_null() {
+                return Ok(None);
+            }
+            let trial = parse(run.report)?;
+            if trial.period != base.period
+                || trial.origin != base.origin
+                || trial.rounds.len() != base.rounds.len()
+                || trial.rounds[0].planned != base.rounds[0].planned
+                || trial.rounds[0].opening_sp != base.rounds[0].opening_sp
+                || sample
+                    .frame
+                    .checked_add_signed(delta)
+                    .is_none_or(|f| f >= base.period)
+            {
+                return Err(Failure::input("offset and baseline conditions differ"));
+            }
+            Ok(Some(trial))
+        };
+        if scan.valid() {
+            scan.step(&sample.id, sample.frame, probe)?;
+        } else {
+            // An unusable baseline still requires structurally valid evidence.
+            for delta in (-n..=n).filter(|d| *d != 0) {
+                probe(delta)?;
+            }
+        }
+    }
+    Ok(scan.finish())
 }

@@ -47,7 +47,7 @@ pub(super) fn finished(outcome: &CommandOutcome, end: Frame) -> bool {
     matches!(outcome,CommandOutcome::Accepted{frame,action_end} if *frame<end && action_end.is_none_or(|f|f<=end))
 }
 
-fn budget(frames: u32, commands: usize, trials: u32) -> Result<(), Failure> {
+pub(super) fn budget(frames: u32, commands: usize, trials: u32) -> Result<(), Failure> {
     let work = u64::from(frames)
         .saturating_mul(commands.max(1) as u64)
         .saturating_mul(u64::from(trials));

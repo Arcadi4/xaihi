@@ -121,18 +121,70 @@ export function rehearse(text, api, { period, cycles, hp }) {
   return { output, ...audit(scene, battle.collectResult(), period, cycles) };
 }
 
+export const MAX_PROBES = 128;
+const startFrame = cast => cast.placement.startFrame;
+
+export function casts(plan) {
+  return plan.scenarios[0].tracks.flatMap(t => t.skillCasts);
+}
+
+// Offsets never split a simultaneous input or cross another step.
+export function shift(text, id, offset, period) {
+  const plan = JSON.parse(text);
+  const list = casts(plan);
+  const cast = list.find(c => c.id === id);
+  const from = startFrame(cast), to = from + offset;
+  if (to < 0 || to >= period || list.some(c => c !== cast &&
+      startFrame(c) >= Math.min(from, to) && startFrame(c) <= Math.max(from, to))) return null;
+  cast.placement.startFrame = to;
+  return JSON.stringify(plan);
+}
+
+// Record complete counterfactual runs, leaving all player constraints and
+// interpretation of the resulting intervals to the independent Rust tool.
+export function probe(text, api, options, steps, radius) {
+  const ids = steps.split(',');
+  if (!Number.isSafeInteger(radius) || radius < 1 || ids.length * radius * 2 >= MAX_PROBES)
+    throw Error('半径须为正整数，含原轴最多 128 次复跑');
+  const list = casts(JSON.parse(text));
+  if (new Set(ids).size !== ids.length || ids.some(id => !id || list.filter(c => c.id === id).length !== 1))
+    throw Error('需要原轴中存在且不重复的动作 ID');
+  const base = rehearse(text, api, options).report;
+  const samples = [];
+  for (const id of ids) {
+    const frame = startFrame(list.find(c => c.id === id));
+    const runs = [];
+    for (let delta = -radius; delta <= radius; delta++) {
+      if (!delta) continue;
+      const moved = shift(text, id, delta, options.period);
+      const report = moved ? rehearse(moved, api, options).report : null;
+      runs.push({ delta, report });
+    }
+    samples.push({ id, frame, runs });
+  }
+  return { schema: 'xaihi.offsets.v1', radius, base, samples };
+}
+
 if (import.meta.main) {
   try {
     const {values: v, positionals} = parseArgs({allowPositionals:true, options:
-      Object.fromEntries(['source','period','cycles','hp','out'].map(key=>[key,{type:'string'}]))});
-    if (positionals.length !== 1 || !v.source || !v.period || !v.cycles)
-      throw Error('bun tools/endaxis/loop.mjs plan.json --source ENDAXIS_DIR --period FRAMES --cycles N [--hp HP] [--out project.json]');
-    const {output, report} = rehearse(readFileSync(positionals[0], 'utf8'), await backend(v.source), {
+      Object.fromEntries(['source','period','cycles','hp','out','steps','radius'].map(key=>[key,{type:'string'}]))});
+    if (positionals.length !== 1 || !v.source || !v.period || !v.cycles ||
+        (v.steps === undefined) !== (v.radius === undefined) || (v.steps !== undefined && v.out !== undefined))
+      throw Error('bun tools/endaxis/loop.mjs plan.json --source ENDAXIS_DIR --period FRAMES --cycles N [--hp HP] [--out project.json | --steps ID,ID --radius FRAMES]');
+    const text = readFileSync(positionals[0], 'utf8');
+    const api = await backend(v.source);
+    const options = {
       period: Number(v.period), cycles: Number(v.cycles), hp: v.hp === undefined ? undefined : Number(v.hp),
-    });
-    console.log(JSON.stringify(report, null, 2));
-    if (!report.ok) process.exitCode = 2;
-    else if (v.out) writeFileSync(v.out, output, {flag:'wx'});
+    };
+    if (v.steps !== undefined) {
+      console.log(JSON.stringify(probe(text, api, options, v.steps, Number(v.radius))));
+    } else {
+      const {output, report} = rehearse(text, api, options);
+      console.log(JSON.stringify(report, null, 2));
+      if (!report.ok) process.exitCode = 2;
+      else if (v.out) writeFileSync(v.out, output, {flag:'wx'});
+    }
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

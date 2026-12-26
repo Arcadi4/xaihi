@@ -9,6 +9,7 @@ xaihi 让 Agent 决定队伍、装备、允许改变的动作和玩家能接受�
 | 实际项目中的技能分支、失衡替换、装备效果和编辑 | 独立 Endaxis 环境，在其支持范围内 | 项目与战斗回执，仍需和游戏实测区分 |
 | 在给定范围内改周期、试插动作 | xaihi 实验工具 | 指定内核复跑后的候选、失败原因和偏移样本 |
 | 每轮连携和操作量达标吗，技力是否下降 | xaihi 的 `review` | 同一组约束与带来源的 JSON 结论 |
+| 固定其他请求时，哪个输入最容易断轴 | xaihi 的 `tolerance` | 单步连续余量、离散通过区间、两侧最近反例 |
 | 需要多按一次换输出吗 | Agent 与玩家 | 原轴、可选变体与代价 |
 
 ## 两个入口
@@ -44,6 +45,28 @@ xaihi review endaxis --report - --rounds < search.json
 
 原生检查命令受理与动作能否在所属轮次结束前完成。Endaxis 适配器检查真实起手、技能身份、连携消费和资源等回执。两套规则有各自的观察边界。统一结果不做跨内核的伤害排名或事件拼接。
 
+## 逐帧测操作余量
+
+```sh
+xaihi tolerance native --axis fixtures/axis/chain-ok.xai --cycles 3 \
+  --steps combo_c --radius 20 --min-combos 2
+xaihi tolerance endaxis --report offsets.json --min-combos 2 --max-switches 0 --no-sp-loss
+```
+
+每次只移动一个动作，每一轮都给它相同偏移。其他定帧请求不动，战斗状态连续演进。禁止跨过或重合其他定帧请求、拆开同帧请求或越出周期，遇到这些边界记为 `ScheduleBoundary`。它表示实验限制，没有战斗判负证据。
+
+- 原生要求显式 ID，移动目标必须是 `at=`，`when=ready` 会重新求值。含原轴共 `1 + 2 × 半径 × 动作数` 个位置，最多 4096，另受原生复跑工作量限制。
+- 外部读取[逐帧样本](../tools/endaxis/README.md#逐帧偏移实验)或标准输入 `-`。仅接受 `xaihi.offsets.v1`，核对动作 ID 唯一、偏移连续、周期、轮数、计划数、初始技力和木桩生命等。无法认证样本来源或排除人为替换同条件报告。普通复跑和稀疏搜索结果无法推导连续区间。
+
+两者复用 `review` 的约束和退出码。读取 `xaihi.tolerance.v1` 时按下列顺序判断。
+
+1. `baseline` 是原轴的完整验收结果。若原轴未通过，`ok=false`、`testedMargin=null`、`steps=[]`。先处理原轴问题。
+2. 各步的 `early`、`late` 为从零偏移开始连续通过的帧数。`earlyFailure`、`lateFailure` 给出最近失败偏移与原因。为空只代表测到半径仍通过。`passingOffsets` 保留所有通过区间，端点均包含。更远处重新通过不能填平中间的失败帧。
+3. `testedMargin` 是所有选中动作、两个方向的最小连续余量。`limitingSteps` 列出最先遇到边界的动作。原轴和指定半径内每个偏移均通过时，`ok=true`，此时没有观测到限制动作。
+4. 按 `baseline.fps` 折算时间。结论仅限所测条件与轮数，不能推广到两步同时偏移、每轮随机误差、所有命中效果或实机表现。
+
+上面的合成轴将第 10 帧的 C 连携移到第 9 至 27 帧都能完成三轮。移到第 8 帧时同帧命中还未开窗，第 28 帧窗口已过期。得到早 1 帧、晚 17 帧，对称余量 1 帧。
+
 ## Endaxis 许可与集成边界
 
 本次核对的 [Endaxis 版本 8da86c2](https://github.com/Lieyuan621/Endaxis/tree/8da86c21f528c941fd6db22db1044ba19f884a18) 与当时的 main 相同。其 [README](https://github.com/Lieyuan621/Endaxis/blob/8da86c21f528c941fd6db22db1044ba19f884a18/README.md)、[贡献指南](https://github.com/Lieyuan621/Endaxis/blob/8da86c21f528c941fd6db22db1044ba19f884a18/CONTRIBUTING.md)和[战斗内核说明](https://github.com/Lieyuan621/Endaxis/blob/8da86c21f528c941fd6db22db1044ba19f884a18/packages/battle-kernel/README.md)说明了本地开发、独立会话和构建方式。未找到明确覆盖本项目第三方调用、改编或再分发的许可证。依赖包与 xaihi 自身的许可不能代替上游授权。
@@ -57,4 +80,6 @@ xaihi review endaxis --report - --rounds < search.json
 
 ## 维护边界
 
-新增机制优先放到负责结算的后端，新增玩家验收条件放到共享约束。外部报告适配只转换有实际证据的字段。只有两个来源都能可靠表达的事实才适合加入共同判定。需要新的模拟来源时，在 `crates/xaihi-cli/src/review/` 增加观测转换和回归样例，保持 `xaihi-core` 纯计算。
+- [研究模块](../crates/xaihi-core/src/research.rs)维护逐轮条件和技力趋势，[容错算法](../crates/xaihi-core/src/research/tolerance.rs)接收单次实验的成功或失败。两者均不依赖战斗实现、文件系统和 CLI。
+- [观测转换](../crates/xaihi-cli/src/review/)负责验证报告、保留来源和执行错误。接入新后端时增加对应转换与回归样例。共同判定只能使用有证据的事实，缺失观测不补零。
+- 新战斗机制留在负责结算的后端。原生规则实验要注明假设、适用范围和可复现的失败样例。
