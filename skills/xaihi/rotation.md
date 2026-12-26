@@ -20,6 +20,8 @@ xaihi review endaxis --report report.json --min-combos 2 --max-inputs 15 --max-s
 
 遇到 `releaseOrderMismatch`，对照 `plannedSkill` 和 `expectedSkill` 查当前应该先放谁。它只说明当前窗口。改变顺序后复跑，检查下一个窗口和后续轮次。只有旧回执时把修改标为待验证。`--rounds` 只展开已有记录，增加轮数须由战斗环境复跑。
 
+允许调整连续几次连携的顺序时，给 `search.mjs` 加 `--reorder-combos step-3,step-4,step-5`，只列可调整的连携。它按首轮回执交换时点并复跑，保留原动作 ID。验收 `winner`，再按需要测联合偏移。版本更新后先用 `audit.mjs --baseline` 对比原记录，图鉴或 Endaxis 数据变更时重测相关轴。
+
 ## 测量操作容错
 
 用 `loop.mjs` 加 `--steps step-3,step-4 --radius 31` 在独立环境生成完整逐帧样本。用 `xaihi tolerance endaxis --report offsets.json` 加同一组约束验收。改变验收阈值可以重用原样本，改变队伍、周期或配装需要重跑。
@@ -27,6 +29,8 @@ xaihi review endaxis --report report.json --min-combos 2 --max-inputs 15 --max-s
 先看 `baseline.ok`。失败先修原轴。再看 `limitingSteps` 和各步 `early`、`late`，按 `baseline.fps` 换算成秒。说明移动哪一步、最早在哪里出错。`ScheduleBoundary` 表示改变顺序、拆开同帧或越界。顶层 `ok` 表示整个指定半径通过。测到半径仍通过时说“至少”。
 
 只取与零相连的通过区间。每次只移动一个动作，每轮重复相同偏移。不要推断多个动作同时偏移或每轮抖动。稀疏采样无法证明中间每一帧。
+
+多步一起偏移时，改用 `loop.mjs` 的 `--steps step-3,step-4,step-5 --grid 15,30`，再用同一个 `tolerance endaxis` 命令验收。每步取 −30、−15、0、15、30 帧，共 125 组。报告 `passedPoints/points`，用 `steps` 顺序读 `firstFailure.deltas`。若基线失败先修基线。不能把通过组数当作成功概率。
 
 用 `--pretty` 分行显示。先看 `steps[].input` 确认移动的是谁的哪一招，旧样本没有映射就保留步骤号。再看失败回执的 `firstProblem.id`，首个出错动作可能在后几轮。技能替换时对照 `plannedOperation` 和 `actualOperation`，不要用技能 ID 的字面含义推断动作。补测时保留全部 `cycles` 轮，单轮帧数是 `period`，整段帧数是 `durationFrames`。
 

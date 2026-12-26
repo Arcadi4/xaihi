@@ -273,6 +273,86 @@ fn batch() -> Value {
     })
 }
 
+fn grid() -> Value {
+    let input = json!({"operator":"unit","action":"comboSkill","skillKey":"unit_combo"});
+    let mut runs = Vec::new();
+    for a in -1..=1 {
+        for b in -1..=1 {
+            if (a, b) != (0, 0) {
+                runs.push(json!({"deltas":[a,b],"report":report()}));
+            }
+        }
+    }
+    json!({"schema":"xaihi.grid.v1","base":report(),"offsets":[-1,0,1],
+        "steps":[{"id":"a","frame":10,"input":input},{"id":"b","frame":20,"input":input}],
+        "runs":runs})
+}
+
+#[test]
+fn simultaneous_offsets_are_discrete_and_reuse_round_constraints() {
+    let check = |evidence: &Value, min| {
+        parse(command(
+            "tolerance",
+            &["endaxis", "--report", "-", "--min-combos", min],
+            Some(evidence),
+        ))
+    };
+    let mut data = grid();
+    data["runs"][5]["report"]["rounds"][1]["combos"] = json!(0);
+    let relaxed = check(&data, "0");
+    assert_eq!(relaxed["passedPoints"], 9);
+    assert!(relaxed.get("testedMargin").is_none());
+    let strict = check(&data, "1");
+    assert_eq!(strict["baseline"]["ok"], true);
+    assert_eq!(strict["ok"], false);
+    assert_eq!(strict["passedPoints"], 8);
+    assert_eq!(strict["failedOffsets"], json!([[1, -1]]));
+    assert_eq!(
+        strict["firstFailure"]["violations"][0]["rounds"],
+        json!([2])
+    );
+    data["runs"][0]["report"] = Value::Null;
+    let boundary = check(&data, "0");
+    assert_eq!(boundary["scheduleBoundaries"], 1);
+    assert_eq!(boundary["firstFailure"]["event"], "ScheduleBoundary");
+    let invalid = check(&data, "2");
+    assert_eq!(invalid["baseline"]["ok"], false);
+    assert_eq!(invalid["passedPoints"], Value::Null);
+}
+
+#[test]
+fn grid_must_be_complete_and_consistent_even_for_failed_baselines() {
+    let bad = |data: &Value| {
+        let out = command(
+            "tolerance",
+            &["endaxis", "--report", "-", "--require-target-check"],
+            Some(data),
+        );
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+    };
+    for (path, value) in [
+        ("/runs", json!([])),
+        ("/runs/0/deltas", json!([0, 0])),
+        ("/runs/0/deltas", json!([1, 1])),
+        ("/runs/0/deltas", json!([1, -2])),
+        ("/steps/1/id", json!("a")),
+        ("/steps/1/frame", json!(11)),
+        ("/offsets", json!([-1, 0, 2])),
+        ("/runs/2/report/period", json!(58)),
+    ] {
+        let mut data = grid();
+        *data.pointer_mut(path).unwrap_or_else(|| panic!("{path}")) = value;
+        bad(&data);
+    }
+    let mut joint = grid();
+    joint["runs"][2]["report"]["endaxisData"] = json!("a".repeat(64));
+    bad(&joint);
+    let mut single = batch();
+    single["base"]["endaxisData"] = json!("b".repeat(64));
+    bad(&single);
+}
+
 #[test]
 fn an_offset_can_identify_the_planned_input_without_guessing_from_order() {
     let mut evidence = batch();

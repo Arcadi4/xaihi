@@ -62,7 +62,7 @@ xaihi tolerance endaxis --report offsets.json --min-combos 2 --max-switches 0 --
 每次只移动一个动作，每一轮都给它相同偏移。其他定帧请求不动，战斗状态连续演进。禁止跨过或重合其他定帧请求、拆开同帧请求或越出周期，遇到这些边界记为 `ScheduleBoundary`。它表示实验限制，没有战斗判负证据。
 
 - 原生要求显式 ID，移动目标必须是 `at=`，`when=ready` 会重新求值。含原轴共 `1 + 2 × 半径 × 动作数` 个位置，最多 4096，另受原生复跑工作量限制。
-- 外部读取[逐帧样本](../tools/endaxis/README.md#逐帧偏移实验)或标准输入 `-`。仅接受 `xaihi.offsets.v1`，核对动作 ID 唯一、偏移连续、周期、轮数、计划数、初始技力和木桩生命等。无法认证样本来源或排除人为替换同条件报告。普通复跑和稀疏搜索结果无法推导连续区间。
+- 外部读取[逐帧样本](../tools/endaxis/README.md#逐帧偏移实验)或标准输入 `-`。单步样本使用 `xaihi.offsets.v1`，核对动作 ID 唯一、偏移连续、周期、轮数、计划数、初始技力和木桩生命等。同批报告的 `origin.endaxisData` 必须一致，旧报告全部缺失时保留兼容。无法认证样本来源或排除人为替换同条件报告。普通复跑和稀疏搜索结果无法推导连续区间。
 
 两者复用 `review` 的约束和退出码。可加 `--pretty` 分行输出同一份 JSON。新版偏移报告的 `steps[].input` 标明移动的干员、动作类型和技能 ID。旧报告或实验版缺此信息时为 null。技能替换看 `firstProblem` 中的计划与实际动作，首个报错步骤可能和移动的步骤不同。读取 `xaihi.tolerance.v1` 时按下列顺序判断。
 
@@ -72,6 +72,10 @@ xaihi tolerance endaxis --report offsets.json --min-combos 2 --max-switches 0 --
 4. 按 `baseline.fps` 折算时间。结论仅限所测条件与轮数，不能推广到两步同时偏移、每轮随机误差、所有命中效果或实机表现。
 
 上面的合成轴将第 10 帧的 C 连携移到第 9 至 27 帧都能完成三轮。移到第 8 帧时同帧命中还未开窗，第 28 帧窗口已过期。得到早 1 帧、晚 17 帧，对称余量 1 帧。
+
+## 联合偏移验收
+
+同一条 `tolerance endaxis` 命令也接受[联合样本](../tools/endaxis/README.md#多个动作一起偏移) `xaihi.grid.v1`。检查偏移向量均落在所声明的采样点、完整且不重复。返回 `xaihi.grid-review.v1`。先看 `baseline.ok`，失败时 `passedPoints` 为 null。通过时，`points` 含原轴，`passedPoints` 为通过的组合数，`scheduleBoundaries` 为无战斗回执的时序边界数。按 `steps` 顺序读取 `failedOffsets`。第一个失败组合的 `firstFailure` 按样本顺序给出，不表示离基线最近。此模式不提供连续余量或概率。
 
 ## Endaxis 许可与集成边界
 

@@ -24,6 +24,18 @@ bun --no-install tools/endaxis/export.mjs team.json team.endaxis.json \
 
 ## 核对兼容性
 
+第一次保存校验结果，之后每次更新都用新文件名和上次通过的结果比较。
+
+```sh
+bun --no-install tools/endaxis/audit.mjs "$ENDAXIS" "$XAIP" target/release/xaihi > before.json
+bun --no-install tools/endaxis/audit.mjs "$ENDAXIS" "$XAIP" target/release/xaihi \
+  --baseline before.json > current.json
+```
+
+无改变退出 0。发现改变退出 2，查看 `changed` 里的版本、技能等级、共享数据修订、变更表名和 `endaxisData`。结构不兼容或执行失败退出 1。图鉴按表对内容计算摘要，Endaxis 对当前载入的干员、装备、共用定义、敌人、消耗品和全局效果等计算摘要。摘要变化提示需要复核，不代表一定改变实战效果。它不包含 Wasm 或代码版本，内核升级也须复跑。
+
+转换时可给 `export.mjs` 加 `--audit current.json`。它核对配队单声明的图鉴版本和当前 Endaxis 定义。单份配队单不包含整库内容，同版本内的数据变化仍需上面的基线比较。战斗报告中的 `endaxisData` 可与该记录比对。旧战斗报告缺少此字段时仅能标记为未知。
+
 已对照 [v4 结构](https://github.com/Lieyuan621/Endaxis/blob/8da86c21f528c941fd6db22db1044ba19f884a18/src/core/project/schema.ts) 和[项目打开入口](https://github.com/Lieyuan621/Endaxis/blob/8da86c21f528c941fd6db22db1044ba19f884a18/src/application/openProject.ts)。转换器运行时调用独立检出的上游定义库、构筑工厂和项目读写接口。项目中不打包上游源码、渲染组件或游戏定义库。上游内部接口可能随版本改变，更新后运行：
 
 ```sh
@@ -63,6 +75,19 @@ xaihi tolerance endaxis --report offsets.json --min-combos 2 --max-inputs 15 --m
 
 `--steps` 与 `--radius` 成对使用，不能同时指定 `--out`。含原轴最多 128 个位置。每个动作按偏移从负到正逐帧复跑，跳过 0。所有轮次给该动作相同偏移。报告 `xaihi.offsets.v1` 保留原轴 `base` 和 `samples[].runs[]` 的 `delta`、`report`。会改变动作顺序、拆开同帧输入或越出周期时该点的报告为 null。生成完整样本退出 0，即使其中有失败。检查原轴和容错须读取[验收结果](../../docs/backends.md#逐帧测操作余量)。改验收阈值可以重复使用样本，改构筑、周期、轮数或动作需要重新跑。
 
+## 多个动作一起偏移
+
+以下沿用[六步日常队](../../docs/integration-evaluation.md)的第 240 帧方案。用 `--grid` 代替 `--radius`，按所列步骤顺序生成所有组合。
+
+```sh
+bun --no-install tools/endaxis/loop.mjs daily.json --source "$ENDAXIS" \
+  --period 1050 --cycles 17 --hp 10000000 --steps step-3,step-4,step-5 --grid 15,30 > grid.json
+xaihi tolerance endaxis --report grid.json --pretty --min-combos 3 --max-inputs 6 \
+  --max-switches 0 --no-sp-loss --require-target-check
+```
+
+偏移幅度填递增正整数帧，自动加入反方向和零。每个动作跨轮保持同一偏移。三步各取五个偏移共 125 组，含原轴最多 128 组。按全部动作移动后的时序判断是否越界、交叉或拆并同帧动作。超出时序范围的组合计入总数并标记为边界，不跑战斗。输出 `xaihi.grid.v1`，仍由 xaihi 验收。该实验只验证指定离散点。
+
 ## 循环搜索
 
 已有能导入的单轮项目、还没定循环长度时，用 `search.mjs` 复用上面的战斗检查。以下示例对应文末的 15 动作轴，原始四动作导入示例缺少触发条件，单靠调整时间无法补齐。
@@ -75,6 +100,7 @@ bun --no-install tools/endaxis/search.mjs single.endaxis.json --source /path/to/
 
 - `--period` 两端均包含在允许范围内，最短周期必须能容纳所有输入。`--stride` 默认 1 帧，按步长从下限向上试，遇到第一个通过的周期即停。失衡会改变技能分支，更长的周期也可能失败。至少连续两轮，最长 600 秒。
 - 默认只改周期。可加 `--delay 60`，允许每个被阻塞的动作最多延后 60 帧。用最短周期试首轮，仅处理最早报技力不足或连携窗口不可用的起手。按同一步长逐次延后，每次从头试，成功后才处理下一处。保持原有先后关系，同帧动作锁定。逐套修正方案检查周期，整段或偏移样本失败时会回退尝试其他时点。不会添加触发动作、更换技能或调整初始技力。
+- 可选的 `--reorder-combos step-3,step-4,step-5` 指定允许交换时点的连续连携。首轮出现 `releaseOrderMismatch` 时，按回执中的预期轨道和技能在后续找到唯一匹配者，交换后从头复跑，再处理下一处。不会跨过未授权动作或拆开同帧动作。保留原轨道、技能和动作 ID，因此交换后 ID 数字不再代表时间顺序。查 `edits` 中的 `id`、`swapWith`、`from` 和 `to`，核对每次交换。找不到可交换动作时不会猜测。通过首轮后仍须跑完指定轮数，后续轮次的错误保留在 `attempts`。
 - 可选的 `--vary` 按单轮项目中的动作 ID 指定检查对象。示例将第 3、4 步各自偏移 ±15、±30 帧，共 8 个样本。每个样本仅移动一个动作，每轮都保持相同偏移，并独立完整复跑。遇到失败提前淘汰。未测中间帧、多个动作同时偏移或每轮随机误差。
 - 除战斗检查外，全程首尾技力差 `spDelta` 和最后两轮轮末技力差 `lastDelta` 都要求非负，容许 0.000001 的浮点误差。任一下降标记为 `SpDecline`。这是保守筛选，可能排除有意消耗初始储备的方案。精确检查指定时长仍可用 `loop.mjs`。
 - 查看 `attempts` 的首个失败原因和 `checks` 偏移结果，成功时 `edits` 记录实际调整，`winner` 含完整逐轮报告。只写通过的项目，默认展开所有轮次，搭配 `--single` 可改为导出仅更新起手帧的单轮模板。单轮模板保留原始木桩与场景长度，复测时用报告中的周期、轮数和生命值。

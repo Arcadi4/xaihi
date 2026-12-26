@@ -1,4 +1,4 @@
-//! Probe one explicit input at a time. Both sources pass through the same review.
+//! Single-input intervals and joint samples share the same battle review.
 #[cfg(feature = "lab")]
 use super::native;
 use super::{Checks, Observation, endaxis};
@@ -30,9 +30,9 @@ enum Source {
         #[command(flatten)]
         checks: Checks,
     },
-    /// Analyze a complete offset batch offline, without loading Endaxis
+    /// Analyze single-input or joint offset samples offline, without loading Endaxis
     Endaxis {
-        /// Output of loop.mjs --steps ... --radius ..., or - for stdin
+        /// Output of loop.mjs --steps ... with --radius or --grid, or - for stdin
         #[arg(long)]
         report: PathBuf,
         #[command(flatten)]

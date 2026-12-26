@@ -40,7 +40,7 @@ enum Command {
     Guide,
     /// Check per-round constraints and execution evidence
     Review(review::Options),
-    /// Measure frame-by-frame tolerance around fixed inputs without choosing a strategy
+    /// Measure single-input margins or check simultaneous offset samples
     Tolerance(review::tolerance::Options),
     /// Query the roster, loadouts and source evidence or refresh the local cache
     Data {

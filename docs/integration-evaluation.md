@@ -41,7 +41,30 @@ do
 done
 ```
 
-上面两批分开跑，以保持每批不超过 128 次战斗。联合实验另用 `loop.mjs` 导出的 `shift` 依次移动三个步骤，`rehearse` 复跑每个组合，再用相同约束交给 `review endaxis`。没有把联合数据混进单步连续余量。`check.mjs --battle` 固定了前述错序、技力亏空和双键反例。
+上面两批分开跑，以保持每批不超过 128 次战斗。原联合实验依次移动三个步骤，逐组复跑并验收。现在可以用下面的命令同时移动三步。`check.mjs --battle` 固定了前述错序、技力亏空和双键反例。
+
+## 自动修正连携顺序与联合复测
+
+沿用上面的环境，从错序版本开始，只允许调整三个连携的位置。保留原动作 ID，因此修正后的三个连携按时间顺序为 `step-5,step-3,step-4`。
+
+```sh
+"$X" --bundle "$XAIP" data roster --include 米米诺,管理员,陈千语,余烬 \
+  --step 米米诺/战技 --step 陈千语/战技 --step 米米诺/连携 \
+  --step 管理员/连携 --step 陈千语/连携 --step 管理员/战技 --export "$work/wrong.json"
+bun --no-install tools/endaxis/export.mjs "$work/wrong.json" "$work/initial.json" \
+  --source "$ENDAXIS" --frames 0,90,155,223,310,420
+bun --no-install tools/endaxis/search.mjs "$work/initial.json" --source "$ENDAXIS" \
+  --period 900..1050 --stride 150 --cycles 17 --hp 10000000 \
+  --reorder-combos step-3,step-4,step-5 --out "$work/fixed.json" --single > "$work/search.json"
+"$X" review endaxis --report "$work/search.json" --min-combos 3 --max-inputs 6 \
+  --max-switches 0 --no-sp-loss --require-target-check
+bun --no-install tools/endaxis/loop.mjs "$work/fixed.json" --source "$ENDAXIS" \
+  --period 1050 --cycles 17 --hp 10000000 --steps step-5,step-3,step-4 --grid 15,30 > "$work/grid.json"
+"$X" tolerance endaxis --report "$work/grid.json" --pretty --min-combos 3 \
+  --max-inputs 6 --max-switches 0 --no-sp-loss --require-target-check
+```
+
+搜索共复跑 5 次，先按回执交换两次，确认首轮通过，再分别检查 900 和 1050 帧。修序后得到 120/125。把最后两条命令中的项目换成上一节的 `$work/single.json`，步骤改为 `step-3,step-4,step-5`，可验证 240 帧方案的 125/125。第 240 帧由测试者选定，搜索只处理允许调整的顺序和给定周期。
 
 ## 数据与回执
 
@@ -62,4 +85,4 @@ done
 | 同一目标存活验收 | 13、2、1、8 | 首答误认无目标证据的旧报告可证明全程存活。加严格检查后，后三次均区分第 7 帧死亡、木桩血量耗尽、证据不足 |
 | 给定配队单和单轮断连回执 | 15、6 | 有 `expectedSkill` 后能指出陈千语排在前面。两次都先建议交换两个动作，实测仍会在下一窗口失败。第二次明确要求再复跑，且给出了下一步调整条件 |
 
-优先改进方向是让 Agent 对一次调整后的首个新错误继续复跑，直到验收通过或证据用尽。旧回执缺映射时保留步骤号。换装、换队和条件动作都应单独取样，不能沿用另一队的容错数字。
+这些会话早于自动修序功能。后续复测应检查 Agent 能否主动选用受限修序和联合复验。旧回执缺映射时保留步骤号。换装、换队和条件动作都应单独取样，不能沿用另一队的容错数字。

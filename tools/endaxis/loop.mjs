@@ -5,6 +5,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadEndaxis } from './export.mjs';
+import { grid } from './grid.mjs';
+import { dataRevision } from './revision.mjs';
 
 export async function backend(root) {
   const api = await loadEndaxis(root);
@@ -124,6 +126,7 @@ function audit(scene, result, period, cycles, db) {
   // Cast-level checks run in track order. Report the first failure in battle order.
   problems.sort((a, b) => (a.frame ?? Infinity) - (b.frame ?? Infinity));
   const report = { schema: 'xaihi.endaxis.loop.v1', backend: 'endaxis', fps: 30,
+    endaxisData: dataRevision(db),
     ok: problems.length === 0, period, cycles, initialSp: result.initialResources.sp, minSp, spDelta, finalSp: result.finalResources.sp,
     targetCheck: scene.battle.enemyAutomaticDeath ? 'lifecycle' : 'dummy-hp',
     enemyHp: scene.level.enemy.enemy.editable.hp, finalEnemyHp: result.finalEnemyHealth, rounds, problems };
@@ -166,29 +169,35 @@ export function shift(text, id, offset, period) {
 
 // Record complete counterfactual runs, leaving all player constraints and
 // interpretation of the resulting intervals to the independent Rust tool.
-export function probe(text, api, options, steps, radius) {
+export function probe(text, api, options, steps, radius, sizes) {
   const ids = steps.split(',');
-  if (!Number.isSafeInteger(radius) || radius < 1 || ids.length * radius * 2 >= MAX_PROBES)
-    throw Error('半径须为正整数，含原轴最多 128 次复跑');
+  if ((sizes === undefined) === (radius === undefined)) throw Error('请选择 --radius 或 --grid 之一');
   const plan = JSON.parse(text);
   const list = casts(plan);
   if (new Set(ids).size !== ids.length || ids.some(id => !id || list.filter(c => c.id === id).length !== 1))
     throw Error('需要原轴中存在且不重复的动作 ID');
-  const base = rehearse(text, api, options).report;
-  const samples = [];
-  for (const id of ids) {
+  const selected = ids.map(id => {
     const cast = list.find(c => c.id === id);
     const track = plan.scenarios[0].tracks.find(t => t.skillCasts.includes(cast));
     const frame = startFrame(cast);
     const input = { operator: track.operator.operatorSlug, action: cast.source.action, skillKey: cast.source.skillKey };
+    return { id, frame, input };
+  });
+  const run = input => rehearse(input, api, options).report;
+  if (sizes !== undefined) return grid(text, selected, sizes, options.period, MAX_PROBES, run);
+  if (!Number.isSafeInteger(radius) || radius < 1 || ids.length * radius * 2 >= MAX_PROBES)
+    throw Error('半径须为正整数，含原轴最多 128 次复跑');
+  const base = run(text);
+  const samples = [];
+  for (const step of selected) {
     const runs = [];
     for (let delta = -radius; delta <= radius; delta++) {
       if (!delta) continue;
-      const moved = shift(text, id, delta, options.period);
-      const report = moved ? rehearse(moved, api, options).report : null;
+      const moved = shift(text, step.id, delta, options.period);
+      const report = moved ? run(moved) : null;
       runs.push({ delta, report });
     }
-    samples.push({ id, frame, input, runs });
+    samples.push({ ...step, runs });
   }
   return { schema: 'xaihi.offsets.v1', radius, base, samples };
 }
@@ -196,17 +205,19 @@ export function probe(text, api, options, steps, radius) {
 if (import.meta.main) {
   try {
     const {values: v, positionals} = parseArgs({allowPositionals:true, options:
-      Object.fromEntries(['source','period','cycles','hp','out','steps','radius'].map(key=>[key,{type:'string'}]))});
+      Object.fromEntries(['source','period','cycles','hp','out','steps','radius','grid'].map(key=>[key,{type:'string'}]))});
+    const modes = [v.radius, v.grid].filter(value => value !== undefined).length;
     if (positionals.length !== 1 || !v.source || !v.period || !v.cycles ||
-        (v.steps === undefined) !== (v.radius === undefined) || (v.steps !== undefined && v.out !== undefined))
-      throw Error('bun tools/endaxis/loop.mjs plan.json --source ENDAXIS_DIR --period FRAMES --cycles N [--hp HP] [--out project.json | --steps ID,ID --radius FRAMES]');
+        modes !== Number(v.steps !== undefined) || (modes && v.out !== undefined))
+      throw Error('bun tools/endaxis/loop.mjs plan.json --source ENDAXIS_DIR --period FRAMES --cycles N [--hp HP] [--out project.json | --steps ID,ID (--radius FRAMES | --grid 15,30)]');
     const text = readFileSync(positionals[0], 'utf8');
     const api = await backend(v.source);
     const options = {
       period: Number(v.period), cycles: Number(v.cycles), hp: v.hp === undefined ? undefined : Number(v.hp),
     };
     if (v.steps !== undefined) {
-      console.log(JSON.stringify(probe(text, api, options, v.steps, Number(v.radius))));
+      console.log(JSON.stringify(probe(text, api, options, v.steps,
+        v.radius === undefined ? undefined : Number(v.radius), v.grid)));
     } else {
       const {output, report} = rehearse(text, api, options);
       console.log(JSON.stringify(report, null, 2));

@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { dataRevision } from './revision.mjs';
 
 const actions = new Map([['普攻', 'basicAttack'], ['战技', 'battleSkill'],
   ['连携', 'comboSkill'], ['终结', 'ultimate']]);
@@ -57,9 +58,14 @@ export function castSource(operator, label, override, api) {
   return { kind: 'operatorSkill', action, skillKey, skillGroupKey: groups[0].key };
 }
 
-export function convert(sheet, api, { frames, skill = [] } = {}) {
+export function convert(sheet, api, { frames, skill = [], audit } = {}) {
   requireThat(sheet.schema === 'xaihi.team.v1' && sheet.members?.length === 4 &&
     sheet.main_slot === 1 && Array.isArray(sheet.steps) && sheet.steps.length, '需要主控在首位的 xaihi.team.v1 四人配队单');
+  if (audit !== undefined) {
+    requireThat(audit?.schema === 'xaihi.audit.v1' && sheet.data_version && sheet.data_version === audit.version,
+      '配队单数据版本与审计记录不一致');
+    requireThat(audit.endaxisData === dataRevision(api.db), 'Endaxis 定义已变更，请重新核对图鉴和战斗回执');
+  }
   const project = api.createEmptyProject({ createdWith: 'xaihi', scenarioName: sheet.members[0].name + ' · 计划轴' });
   requireThat(project.schemaVersion === 4 && project.fps === 30, '仅验证过 Endaxis v4 / 30 FPS');
   const scenario = project.scenarios[0];
@@ -119,10 +125,12 @@ export function convert(sheet, api, { frames, skill = [] } = {}) {
 if (import.meta.main) {
   try {
     const { values, positionals: [input, output, extra] } = parseArgs({ allowPositionals: true,
-      options: { source: { type: 'string' }, frames: { type: 'string' }, skill: { type: 'string', multiple: true } } });
+      options: { source: { type: 'string' }, audit: { type: 'string' },
+        frames: { type: 'string' }, skill: { type: 'string', multiple: true } } });
     requireThat(input && output?.endsWith('.json') && !extra && values.source,
-      'bun tools/endaxis/export.mjs team.json output.json --source ENDAXIS_DIR [--frames 0,45,105,138,-] [--skill 1=ID]');
+      'bun tools/endaxis/export.mjs team.json output.json --source ENDAXIS_DIR [--audit audit.json] [--frames 0,45,105,138,-] [--skill 1=ID]');
     const sheet = JSON.parse(readFileSync(input, 'utf8'));
+    if (values.audit !== undefined) values.audit = JSON.parse(readFileSync(values.audit, 'utf8'));
     const { text, skipped } = convert(sheet, await loadEndaxis(values.source), values);
     writeFileSync(output, text, { flag: 'wx' });
     console.log(output, '· Endaxis v4 打开校验通过 · 默认养成与假人 · 未验证实战时序');

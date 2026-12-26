@@ -1,6 +1,8 @@
 // Run against a separate trusted checkout, including Endaxis's actual file-open boundary.
 import assert from 'node:assert/strict';
 import { convert, loadEndaxis } from './export.mjs';
+import { dataRevision } from './revision.mjs';
+import { moveTogether } from './grid.mjs';
 
 const api = await loadEndaxis(process.argv[2]);
 const sheet = {
@@ -17,6 +19,15 @@ const sheet = {
 };
 sheet.members[0].loadout = [{ id: 'wpn_pistol_0013' }, null, null, null, null];
 const { text, skipped } = convert(sheet, api);
+const versioned = { ...sheet, data_version: 'test' };
+const audit = { schema: 'xaihi.audit.v1', version: 'test', endaxisData: dataRevision(api.db) };
+assert.doesNotThrow(() => convert(versioned, api, { audit }));
+assert.throws(() => convert(sheet, api, { audit }), /版本/);
+assert.throws(() => convert(versioned, api, { audit: { ...audit, endaxisData: 'old' } }), /定义/);
+const pair = ['step-1', 'step-2'];
+assert(moveTogether(text, pair, [30, 30], 300)); // both move past the original second frame
+assert.equal(moveTogether(text, pair, [24, 0], 300), null);
+assert.equal(moveTogether(text, pair, [25, 0], 300), null);
 const tracks = JSON.parse(text).scenarios[0].tracks;
 assert.deepEqual(skipped, [5]);
 assert.equal(tracks[0].weapon.weaponSlug, 'wpn_pistol_0013');
@@ -100,13 +111,14 @@ if (process.argv.includes('--battle')) {
   chenTeam.members[1] = { slot: 2, source_ids: ['chr_0003_endminf'], name: '管理员' };
   chenTeam.members[2] = { slot: 3, source_ids: ['chr_0005_chen'], name: '陈千语' };
   delete chenTeam.members[0].loadout;
-  const opening = (slots, frames = '0,90,155,223,310,420', period = 900, cycles = 1) => {
+  const chenPlan = (slots, frames = '0,90,155,223,310,420') => {
     chenTeam.steps = [1, 3, ...slots, 2].map((slot, i) => ({
       slot, action: i < 2 || i === 5 ? '战技' : '连携',
     }));
-    const { text } = convert(chenTeam, api, { frames });
-    return rehearse(text, engine, { ...options, period, cycles }).report;
+    return convert(chenTeam, api, { frames }).text;
   };
+  const opening = (slots, frames, period = 900, cycles = 1) =>
+    rehearse(chenPlan(slots, frames), engine, { ...options, period, cycles }).report;
   const wrongOrder = opening([1, 2, 3]);
   assert.equal(wrongOrder.rounds[0].started, 6);
   assert.equal(wrongOrder.problems[0].frame, 155);
@@ -165,9 +177,27 @@ if (process.argv.includes('--battle')) {
   assert.throws(() => probe(plan, engine, options, 'step-3,step-4', 32), /128/);
   assert.throws(() => probe(plan, engine, options, 'step-4,step-4', 1), /ID/);
   assert.throws(() => probe(plan, engine, options, 'step-99', 1), /ID/);
+  const combos = 'step-3,step-4,step-5';
+  const joint = probe(chenPlan([3, 1, 2]), engine, { ...options, cycles: 1 }, 'step-3,step-4', undefined, '30');
+  assert.equal(joint.runs.length, 8);
+  assert.equal(joint.runs.find(r => r.deltas.join() === '30,-30').report.problems[0].frame, 193);
+  assert.throws(() => probe(plan, engine, options, combos, undefined, '5,10,15'), /128/);
+  assert.throws(() => probe(plan, engine, options, combos, undefined, '5,5'), /递增/);
   console.log('Endaxis frame offset checks passed');
 
   const { search } = await import('./search.mjs');
+  const unordered = chenPlan([1, 2, 3]);
+  const reorder = { min: 900, max: 1050, stride: 150, cycles: 17, hp: options.hp, reorderCombos: combos };
+  const sorted = search(unordered, engine, reorder);
+  assert.deepEqual(sorted.report.edits.map(e => [e.id, e.swapWith]), [['step-5','step-3'], ['step-3','step-4']]);
+  assert.equal(sorted.report.attempts[0].failure.frame, 1890);
+  assert.equal(sorted.report.winner.period, 1050);
+  assert(sorted.report.winner.rounds.every(r => r.combos === 3));
+  assert.equal(sorted.report.probes, 5);
+  const scoped = search(unordered, engine, { ...reorder, reorderCombos: 'step-3,step-5' });
+  assert.equal(scoped.report.reason, 'OpeningBlocked');
+  assert.equal(scoped.output, undefined);
+  assert.throws(() => search(unordered, engine, { ...reorder, reorderCombos: 'step-1,step-5' }), /连携动作/);
   const grid = { min: 1020, max: 1080, stride: 15, cycles: 3, hp: 10000000 };
   const fixed = search(plan, engine, grid);
   assert.equal(fixed.report.attempts[0].failure.event, 'SpDecline');

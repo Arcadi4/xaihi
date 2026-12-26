@@ -36,7 +36,7 @@ description: 根据玩家干员、装备库存和操作偏好，使用 xaihi CLI
 已有回执时，每份直接执行一次对应命令，可在同一条 shell 命令中依次执行。先看摘要，无需先读大文件、查帮助或加 `--rounds`。
 
 - 战斗报告用 `xaihi review endaxis --pretty --report report.json`。要求目标持续有效时直接加 `--require-target-check`。即使动作全部开始，`origin.targetCheck=unknown` 也只能判证据不足，须带目标检查复跑。区分目标死亡和木桩血量耗尽。
-- 逐帧样本用 `xaihi tolerance endaxis --pretty --report offsets.json`。两种命令都可按题意加 `--min-combos N --max-inputs N --max-switches N --no-sp-loss`。先看基线，再看各步 early、late 和首个失败。测到半径仍通过只能说“至少”。每次只偏移一步，每轮偏移相同。
+- 偏移样本用 `xaihi tolerance endaxis --pretty --report offsets.json`。两种命令都可按题意加 `--min-combos N --max-inputs N --max-switches N --no-sp-loss`。先看基线。单步看 early、late 和最近失败，测到半径仍通过只能说“至少”。联合采样看 `passedPoints/points` 和 `firstFailure`，仅对所测组合成立。两种测试每轮偏移相同。
 - `--pretty` 避免单行截断。步骤映射看 `steps[].input`，为 null 时原样本缺映射，无需翻文件，只报步骤号。偏移动作和首次报错动作可能不同。技能替换看 `plannedOperation` 与 `actualOperation`。Endaxis 的 `basicAttack` 是普攻，`finisher` 是处决，`ultimate` 是终结技。缺字段时不靠英文 ID 猜技能。补测保持原条件和全部轮次。
 
 明确要求旧 `.xai` 或合成规则实验时才转到实验版 `xaihi lab-guide`。

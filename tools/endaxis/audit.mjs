@@ -5,14 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import { convert, loadEndaxis } from './export.mjs';
+import { dataRevision, fingerprint } from './revision.mjs';
 
-const [, , root, bundle, cli] = process.argv;
-assert(root && bundle && cli, 'bun tools/endaxis/audit.mjs ENDAXIS_DIR BUNDLE.xaip XAIHI');
+const [, , root, bundle, cli, flag, baseline, extra] = process.argv;
+assert(root && bundle && cli && (!flag || (flag === '--baseline' && baseline && !extra)),
+  'bun tools/endaxis/audit.mjs ENDAXIS_DIR BUNDLE.xaip XAIHI [--baseline audit.json]');
 const api = await loadEndaxis(root);
 const source = new Database(bundle, { readonly: true });
 const table = kind => source.query('SELECT id,payload FROM catalog WHERE kind=? ORDER BY id')
   .all(kind).map(({ id, payload }) => [id, JSON.parse(payload)]);
-const { version } = source.query('SELECT version FROM manifest').get();
+const { version, rank, sharedRevision } = source.query(
+  'SELECT version,rank,shared_revision AS sharedRevision FROM manifest').get();
 const operators = table('operators');
 const roster = new Map(table('roster'));
 const names = [...new Set(operators.map(([, op]) => op.name))];
@@ -86,6 +89,21 @@ try {
   rmdirSync(dir);
 }
 assert.equal(seen.size, names.length);
-console.log(JSON.stringify({ version, profiles: operators.length, operators: seen.size, aliases,
+const catalog = Object.fromEntries(source.query('SELECT DISTINCT kind FROM catalog ORDER BY kind')
+  .all().map(({ kind }) => [kind, fingerprint(table(kind))]));
+const versions = { version, rank, sharedRevision, endaxisData: dataRevision(api.db) };
+const result = { schema: 'xaihi.audit.v1', ...versions, catalog,
+  profiles: operators.length, operators: seen.size, aliases,
   defaultActions: seen.size * actions.length, skillIds: skills.size, missing,
-  weapons: weapons.length, gear: gear.length }, null, 2));
+  weapons: weapons.length, gear: gear.length };
+if (baseline) {
+  const old = JSON.parse(readFileSync(baseline, 'utf8'));
+  assert(old.schema === result.schema && old.catalog, '需要 xaihi.audit.v1 基线');
+  const kinds = new Set([...Object.keys(old.catalog), ...Object.keys(catalog)]);
+  result.changed = [
+    ...Object.keys(versions).filter(k => old[k] !== versions[k]),
+    ...[...kinds].filter(k => old.catalog[k] !== catalog[k]).map(k => 'catalog.' + k),
+  ];
+  if (result.changed.length) process.exitCode = 2;
+}
+console.log(JSON.stringify(result, null, 2));

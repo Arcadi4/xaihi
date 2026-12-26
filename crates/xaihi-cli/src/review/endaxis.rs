@@ -1,4 +1,5 @@
 //! Data-only boundary. No code, module paths or project definitions from a report are loaded.
+mod grid;
 use super::{Checks, Observation, Round, tolerance::Scan};
 use crate::Failure;
 use serde::Deserialize;
@@ -15,6 +16,7 @@ use xaihi_core::research::SP_EPSILON as EPS;
 #[serde(rename_all = "camelCase")]
 struct Report {
     ok: bool,
+    endaxis_data: Option<String>,
     period: u32,
     cycles: u32,
     rounds: Vec<Round>,
@@ -81,6 +83,12 @@ fn parse(mut raw: Value) -> Result<Observation, Failure> {
         return Err(invalid("unsupported schema, backend or frame rate"));
     }
     let r: Report = serde_json::from_value(raw).map_err(|e| invalid(&e.to_string()))?;
+    if r.endaxis_data
+        .as_ref()
+        .is_some_and(|id| legacy || id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return Err(invalid("invalid data fingerprint"));
+    }
     let duration = u64::from(r.period) * u64::from(r.cycles);
     if !(1..=18000).contains(&duration) || r.cycles as usize != r.rounds.len() || r.enemy_hp == 0 {
         return Err(invalid("duration, target or round count"));
@@ -136,7 +144,8 @@ fn parse(mut raw: Value) -> Result<Observation, Failure> {
     }
     Ok(Observation {
         origin: json!({"backend":"endaxis","mode":"imported","legacy":legacy,
-            "source":if search {"search.winner"} else {"loop"}, "enemyHp":r.enemy_hp, "targetCheck":target_check}),
+            "source":if search {"search.winner"} else {"loop"}, "enemyHp":r.enemy_hp,
+            "targetCheck":target_check, "endaxisData":r.endaxis_data}),
         fps: 30,
         period: r.period,
         rounds: r.rounds,
@@ -146,11 +155,16 @@ fn parse(mut raw: Value) -> Result<Observation, Failure> {
 }
 
 #[derive(Deserialize)]
-struct Batch {
-    schema: String,
-    radius: u16,
-    base: Value,
-    samples: Vec<Sample>,
+#[serde(tag = "schema")]
+enum Batch {
+    #[serde(rename = "xaihi.offsets.v1")]
+    Single {
+        radius: u16,
+        base: Value,
+        samples: Vec<Sample>,
+    },
+    #[serde(rename = "xaihi.grid.v1")]
+    Joint(grid::Grid),
 }
 #[derive(Deserialize)]
 struct Sample {
@@ -172,23 +186,43 @@ struct Run {
     report: Value,
 }
 
-pub(super) fn scan(path: &Path, checks: &Checks) -> Result<Value, Failure> {
-    let batch: Batch = load(path)?;
-    let n = i32::from(batch.radius);
-    if batch.schema != "xaihi.offsets.v1"
-        || n == 0
-        || batch.samples.is_empty()
-        || batch.samples.len() * 2 * n as usize >= 128
-    {
-        return Err(Failure::input("invalid offset scope or budget"));
-    }
-    let base = parse(batch.base)?;
+fn baseline(raw: Value) -> Result<Observation, Failure> {
+    let base = parse(raw)?;
     if base.origin["legacy"] != false || base.origin["source"] != "loop" {
         return Err(Failure::input("expected a versioned loop baseline"));
     }
-    let mut scan = Scan::new(&base, batch.radius, checks);
+    Ok(base)
+}
+
+fn trial(raw: Value, base: &Observation) -> Result<Observation, Failure> {
+    let run = parse(raw)?;
+    if run.period != base.period
+        || run.origin != base.origin
+        || run.rounds.len() != base.rounds.len()
+        || run.rounds[0].planned != base.rounds[0].planned
+        || run.rounds[0].opening_sp != base.rounds[0].opening_sp
+    {
+        return Err(Failure::input("offset and baseline conditions differ"));
+    }
+    Ok(run)
+}
+
+pub(super) fn scan(path: &Path, checks: &Checks) -> Result<Value, Failure> {
+    let (radius, base, samples) = match load(path)? {
+        Batch::Joint(grid) => return grid.review(checks),
+        Batch::Single {
+            radius,
+            base,
+            samples,
+        } => (radius, baseline(base)?, samples),
+    };
+    let n = i32::from(radius);
+    if n == 0 || samples.is_empty() || samples.len() * 2 * n as usize >= 128 {
+        return Err(Failure::input("invalid offset scope or budget"));
+    }
+    let mut scan = Scan::new(&base, radius, checks);
     let mut ids = HashSet::new();
-    for sample in batch.samples {
+    for sample in samples {
         if sample.id.is_empty()
             || !ids.insert(sample.id.clone())
             || sample.frame >= base.period
@@ -207,20 +241,14 @@ pub(super) fn scan(path: &Path, checks: &Checks) -> Result<Value, Failure> {
             if run.report.is_null() {
                 return Ok(None);
             }
-            let trial = parse(run.report)?;
-            if trial.period != base.period
-                || trial.origin != base.origin
-                || trial.rounds.len() != base.rounds.len()
-                || trial.rounds[0].planned != base.rounds[0].planned
-                || trial.rounds[0].opening_sp != base.rounds[0].opening_sp
-                || sample
-                    .frame
-                    .checked_add_signed(delta)
-                    .is_none_or(|f| f >= base.period)
+            if sample
+                .frame
+                .checked_add_signed(delta)
+                .is_none_or(|f| f >= base.period)
             {
                 return Err(Failure::input("offset and baseline conditions differ"));
             }
-            Ok(Some(trial))
+            trial(run.report, &base).map(Some)
         };
         if scan.valid() {
             scan.step(
