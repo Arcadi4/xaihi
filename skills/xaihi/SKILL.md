@@ -5,38 +5,36 @@ description: 根据玩家干员、装备库存和操作偏好，使用 xaihi CLI
 
 # xaihi 配队与排轴
 
-如果提供了 `.xaip`，仅在查询图鉴和来源时使用 `xaihi --bundle 文件.xaip` 替换 `xaihi`。不要刷新只读包或混用 --cache。图鉴不提供战斗结算。
+## 配队
 
-## 只问配队时，到这里就可以完成
+先看玩家给出的条件。人数、持有、星级或禁用明确冲突时说明无解和最小改动。只提活动、没给规则时问活动名或词条原文。自拟规则直接用，未改动的机制按技能原文。
 
-按顺序判断，命中一项就执行该项。
+用 `xaihi data roster` 查本地图鉴。已有 `.xaip` 时可用 `xaihi --bundle 文件.xaip data roster`，不要混用 `--cache`。`data evidence` 仅供有包时查机制来源。缓存缺索引可试一次 `xaihi data refresh --offline`，不联网。
 
-1. 先用题面核对库存。明确列出“只有”哪些人时，必带者确定不在其中又不能借，就直接答无解并给最小改动。必带与禁用、人数或星级上限冲突也同理。疑似错字先查名单。
-2. 仅提到某期特殊机制、完全没给具体规则时，只追问活动名或词条原文（触发、连锁、计分），无需工具。
-3. 普通配队或已给具体词条（包括假设）必须查本地技能并给队。假设无需活动名，未改写的机制沿用技能原文，局部歧义分情况答。
+| 玩家提供的范围 | 追加参数 |
+| --- | --- |
+| 明确几名干员 | `--include 甲,乙 --compact`，只看连携可加 `--combo-only` |
+| 星级加额外持有 | `--rarity 4,5 --include 甲,乙 --overview`，两者取并集 |
+| 没重报完整名单 | `--owned --overview`，没建档再问。后续查自有队员保留 `--owned` |
 
-配队只用 xaihi data roster，和模拟包无关。直接从 PATH 执行。按持有范围选入口，只填实际条件。
+- `--must 甲 --exclude 乙` 约束已有名单。同名只占一位。大名单按关键词初筛，再用 `--include 四人名单 --compact` 核对。截断只补缺失者。
+- 玩家要求记住时，首次给持有范围加 `--save-owned`，后续单用 `--add 甲` 或 `--remove 乙`。错字候选不算持有，影响选人或写入才确认。临时借人用明确名单查询，不改档。
+- 逐步核对资源、触发事件、手动施放、命中、消耗和得分。区分延迟或随机效果。日常默认零终结能量，优先生存、少切人。
+- 给四人、主控、起手、失误补救和代价。只有文字依据就标明未模拟和必要前提，别保证能连上、循环或满分。
 
-- 玩家没重报完整名单时，用 `xaihi data roster --owned --overview`，可加必带、禁用。后续查四人也带 `--owned`。没建档才问持有范围。临时限定或试借不改档。
-- 玩家要记住持有情况时，首次用 `--rarity 4,5 --include 已确认名字 --save-owned`（星级按实情填），之后用 `--add 名字` 或 `--remove 名字`。错字看返回的候选，先用明确人选继续，不扫全库。仅在影响选队或写入时确认，勿自行替换。
-- 要导出时，用 `xaihi data roster --owned --include 主控,队员甲,队员乙,队员丙 --step '主控名/战技 起手说明' --step '队员甲/连携 触发条件和操作' --tip '失误补救' --export team.html`。用真实队员名和普攻、战技、连携或终结，技能名自动带出。文字是可选备注。可靠计划秒数用 `战技@2.5`，常规步骤都标或都不标。把受击等条件行动放在最后，用 `连携@择机`。给玩家用 .html，需要结构化数据用 .json，返回文件链接。未建档时按已确认名单导出，省略 `--owned`。
-- 配装先用 `xaihi data roster --include 干员名 --gear-options 装备名片段` 查适配武器和装备属性，全部用 all。导出可逐人加 `--loadout 干员/武器/护甲/护手/配件/配件`，留空用 -。确认持有和穿戴等级，未知只给候选，切勿把图鉴当库存。
-- 要在 Endaxis 编辑时，先导出配队 JSON。仓库内按 `tools/endaxis/README.md` 用 Bun 与受信任的本地 Endaxis 源码转换，交付生成的项目 JSON。核对每段技能、计划帧和跳过的择机动作，区分打开校验与战斗验证。
-- 明确少量人选用 `xaihi data roster --include 名字甲,名字乙 --compact`。禁战技和终结且只看连携时加 `--combo-only`。
-- 整个星级等大名单先用 `xaihi data roster --rarity 5 --include 名字甲,名字乙 --must 名字甲 --exclude 名字丙 --overview`。只从返回的“名单”行选人，错字候选不算持有。再用上面的 --include 四人 --compact 核对选中者。关键词仅用于初筛。
-- 星级（如 4,5）与额外持有姓名取并集。在持有池内用 --must 标记必带，禁用填 --exclude，不得因此向 --include 增补未持有者。同名只占一位。截断仅补查缺失者。若缺索引，仅尝试一次 data refresh --offline 后重试。不要翻文件、查包、联网或模拟。
-- 逐步核对起始资源和事件 → 谁可手动发动 → 谁实际命中 → 谁得分。区分伤害、附加效果、后续独立事件读取旧状态。规则含糊就分情况说。冷却只是最短间隔。核对状态到期、消耗、落空与得分上限，不凭静态描述承诺周期或满分。治疗量、生命阈值、控制免疫、触发条件分别判断。可发动不等于自动施放。区分必定生效、延迟生效和随机追加，保留装备、持有物与命中前提。
-- 日常默认零终结能量，先给不用终结技的起手，充能后再谈可选动作。用掉的标记、击落的单元不能再次消费。没有明确技能名时只写动作。
-- 直接给一队四人、主控、一条启动路径、失败补救和代价。日常优先生存、聚怪、少切换。简答约 250 字，复杂题按需展开。无需复述名单或列备选。注明技能文本推演、未模拟。到此结束。
+## 配装与导出
 
-## 配装、排轴和战斗验证
+`--include 四人名单 --gear-options 点剑` 同时列出所有适配武器和名称含“点剑”的装备。只传一个片段或 `all`。按库存与穿戴等级分配，未知时只给候选。
 
-配队之外的任务按需读 [rotation.md](rotation.md)，或运行 `xaihi guide`。玩家确定约束，Agent 选择打法。战斗交由独立 Endaxis 环境结算。缺少战斗回执就只给计划与待验证条件，不用合成模型替代。
+`xaihi data roster --include 主控,甲,乙,丙 --step '主控/战技 起手' --step '甲/连携@择机 受击后' --tip '补救' --export team.html`
 
-已有回执时，每份直接执行一次对应命令，可在同一条 shell 命令中依次执行。先看摘要，无需先读大文件、查帮助或加 `--rounds`。
+用真实姓名，动作选普攻、战技、连携或终结。常规步骤全部标秒（如 `战技@2.5`）或都不标，择机放最后。配装逐人加 `--loadout 干员/武器/护甲/护手/配件/配件`，空位用 `-`。交付 HTML 链接，结构化或转 Endaxis 用 JSON。
 
-- 战斗报告用 `xaihi review endaxis --pretty --report report.json`。要求目标持续有效时直接加 `--require-target-check`。即使动作全部开始，`origin.targetCheck=unknown` 也只能判证据不足，须带目标检查复跑。区分目标死亡和木桩血量耗尽。
-- 偏移样本用 `xaihi tolerance endaxis --pretty --report offsets.json`。两种命令都可按题意加 `--min-combos N --max-inputs N --max-switches N --no-sp-loss`。先看基线。单步看 early、late 和最近失败，测到半径仍通过只能说“至少”。联合采样看 `passedPoints/points` 和 `firstFailure`，仅对所测组合成立。两种测试每轮偏移相同。
-- `--pretty` 避免单行截断。步骤映射看 `steps[].input`，为 null 时原样本缺映射，无需翻文件，只报步骤号。偏移动作和首次报错动作可能不同。技能替换看 `plannedOperation` 与 `actualOperation`。Endaxis 的 `basicAttack` 是普攻，`finisher` 是处决，`ultimate` 是终结技。缺字段时不靠英文 ID 猜技能。补测保持原条件和全部轮次。
+## 验证
 
-明确要求旧 `.xai` 或合成规则实验时才转到实验版 `xaihi lab-guide`。
+已有回执直接查摘要，按需加 `--min-combos N --max-inputs N --max-switches N --no-sp-loss --require-target-check`。看 `ok` 判定，目标证据未知时无法保证全程有效。
+
+- 战斗或搜索结果用 `xaihi review endaxis --report 文件 --pretty`。`damageCasts` 按产生伤害的动作计数。
+- 偏移样本用 `xaihi tolerance endaxis --report 文件 --pretty`。先看基线，用 `steps[].input` 确认动作。联合偏移每步独立取值，整组偏移逐轮重复，只对实测点下结论。
+
+要编辑、复跑或排循环，按需读 [rotation.md](rotation.md) 或运行 `xaihi guide`。只用可信本地 Endaxis 结算。旧 `.xai` 或合成实验见实验版 `xaihi lab-guide`。
