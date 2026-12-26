@@ -3,6 +3,7 @@ mod lab;
 mod refresh;
 mod review;
 mod roster;
+mod run;
 
 use clap::{Parser, Subcommand};
 use std::{path::PathBuf, process::ExitCode};
@@ -36,8 +37,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Print the offline guide for team planning and external battle reports
+    /// Advanced rotation experiments and external battle reports
     Guide,
+    /// Compile a text rotation into a checked team sheet, without simulating
+    Compile(roster::axis::Options),
+    /// Resolve equipment and events, replay and verify with trusted local Endaxis
+    Run(Box<run::Options>),
     /// Check per-round constraints and execution evidence
     Review(review::Options),
     /// Measure single-input margins or check simultaneous offset samples
@@ -56,9 +61,11 @@ enum Command {
 enum DataCommand {
     /// Refresh original AKEData JSON files without rewriting packs or axes
     Refresh(refresh::Options),
-    /// Select by rarity OR extra names/IDs using local skill descriptions only
+    /// Local skills and team links. Use --include NAME,NAME directly for a short list
     Roster(Box<roster::Options>),
-    /// Inspect source evidence only. Key: summary, coverage, skill/ID or buff/ID
+    /// Compare weapon passives and set conditions by exact item name or ID
+    Gear(roster::loadout::Query),
+    /// Requires --bundle. Inspect summary, coverage, skill/ID or buff/ID
     Evidence {
         #[arg(default_value = "summary")]
         key: String,
@@ -97,7 +104,7 @@ impl Failure {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match run(&cli) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(status) => status,
         Err(failure) => {
             eprintln!("error: {}", failure.message);
             ExitCode::from(failure.code)
@@ -105,22 +112,26 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: &Cli) -> Result<(), Failure> {
+fn run(cli: &Cli) -> Result<ExitCode, Failure> {
     match &cli.command {
         Command::Guide => {
             print!("{}", include_str!("../../../skills/xaihi/rotation.md"));
             Ok(())
         }
+        Command::Compile(opts) => roster::axis::run(opts, cli.bundle.as_deref()),
+        Command::Run(opts) => return run::run(opts, cli.bundle.as_deref()),
         Command::Review(opts) => review::run(cli, opts),
         Command::Tolerance(opts) => review::tolerance::run(cli, opts),
         Command::Data { command } => run_data(cli, command),
         #[cfg(feature = "lab")]
         Command::Lab(command) => lab::run(cli, command),
-    }
+    }?;
+    Ok(ExitCode::SUCCESS)
 }
 
 fn run_data(cli: &Cli, command: &DataCommand) -> Result<(), Failure> {
     match command {
+        DataCommand::Gear(opts) => roster::loadout::query(opts, cli.bundle.as_deref()),
         DataCommand::Roster(options) => roster::run(options, cli.bundle.as_deref()),
         DataCommand::Refresh(options) => {
             if cli.bundle.is_some() {

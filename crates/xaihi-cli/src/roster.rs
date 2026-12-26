@@ -1,6 +1,9 @@
 //! Offline team selection, independent of simulation packs.
+pub(crate) mod axis;
 mod inventory;
-mod loadout;
+mod links;
+pub(crate) mod loadout;
+mod mechanics;
 mod sheet;
 
 use crate::Failure;
@@ -33,15 +36,25 @@ pub(super) struct Options {
     /// Only print names
     #[arg(long, help_heading = "Output")]
     names: bool,
-    /// Show combos and keyword hints for shortlisting, then query full text
+    /// Shortlist a large pool. Then use --include alone for skills and team links
     #[arg(long, help_heading = "Output", conflicts_with = "combo_only")]
     overview: bool,
     /// Only show combo skills
     #[arg(long, help_heading = "Output")]
     combo_only: bool,
-    /// Omit normal attacks and raw profession/weapon codes
-    #[arg(long, help_heading = "Output")]
+    /// Include normal attacks, skill names, source IDs and profession/weapon codes
+    #[arg(long, hide = true, conflicts_with_all = ["compact", "overview", "mechanics"])]
+    full: bool,
+    #[arg(long, hide = true)]
     compact: bool,
+    #[arg(long, hide = true, value_enum, num_args = 0..=1,
+          default_missing_value = "text", require_equals = true,
+          conflicts_with_all = ["overview", "names", "export", "gear_options", "save_owned", "add", "remove"])]
+    mechanics: Option<mechanics::Format>,
+    /// Only team links, optionally as JSON
+    #[arg(long, value_enum, hide = true, num_args = 0..=1, default_missing_value = "text", require_equals = true,
+          conflicts_with_all = ["overview", "names", "full", "mechanics", "export", "gear_options", "save_owned", "add", "remove"])]
+    links: Option<links::Format>,
     /// List all compatible weapons and armor/accessories matching one name fragment (or all)
     #[arg(long, help_heading="Output", requires="include", conflicts_with_all=["export","add","remove","save_owned","names"])]
     gear_options: Option<String>,
@@ -51,6 +64,13 @@ pub(super) struct Options {
     sheet: sheet::Export,
 }
 
+impl Options {
+    fn audit(&self) -> Option<mechanics::Format> {
+        self.mechanics
+            .filter(|f| !matches!(f, mechanics::Format::Text))
+    }
+}
+
 fn cached(cache: Option<&Path>, view: View) -> Result<Roster, Failure> {
     let out = Command::new("python3")
         .args(["-I", "-c", include_str!("../../../tools/ake/cards.py")])
@@ -58,6 +78,7 @@ fn cached(cache: Option<&Path>, view: View) -> Result<Roster, Failure> {
         .args(match view {
             View::Full => &[][..],
             View::Sheet => &["sheet"],
+            View::Mechanics => &["mechanics"],
             View::Overview => &["overview"],
             View::Compact => &["compact"],
             View::Combo => &["combo"],
@@ -80,15 +101,20 @@ fn names(values: &[String]) -> BTreeSet<&str> {
 }
 
 fn load(options: &Options, bundle: Option<&Path>) -> Result<Roster, Failure> {
-    let view = match (options.overview, options.combo_only, options.compact) {
+    let view = match (options.overview, options.combo_only, !options.full) {
         _ if options.sheet.export.is_some() || options.gear_options.is_some() => View::Sheet,
+        _ if options.audit().is_some() => View::Mechanics,
         (true, _, _) => View::Overview,
         (_, true, true) => View::ComboCompact,
         (_, true, false) => View::Combo,
         (_, false, true) => View::Compact,
         _ => View::Full,
     };
-    match (bundle, options.cache.as_deref()) {
+    read(bundle, options.cache.as_deref(), view)
+}
+
+fn read(bundle: Option<&Path>, cache: Option<&Path>, view: View) -> Result<Roster, Failure> {
+    match (bundle, cache) {
         (Some(_), Some(_)) => Err(Failure::input(
             "--cache and --bundle select different sources",
         )),
@@ -174,6 +200,9 @@ pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failur
     if order.is_empty() {
         return Err(Failure::input("no matching operators"));
     }
+    if let Some(format) = options.audit() {
+        return mechanics::show(format, &roster, &order, &groups, &must, options.combo_only);
+    }
     let mut lines = vec![
         format!(
             "本地技能说明 {} · {} 个名字 · 同名记录为备选，勿重复上阵。未模拟。",
@@ -187,8 +216,7 @@ pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failur
     ];
     if options.overview {
         lines.push(
-            "战技与终结仅列部分字面关键词，不代表可用。选定后用 --include 名单 --compact 查原文。"
-                .into(),
+            "战技与终结仅列部分字面关键词，不代表可用。选定后用 --include 名单 核对技能。".into(),
         );
     }
     let members = order
@@ -202,13 +230,34 @@ pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failur
         })
         .collect::<Vec<_>>();
     lines.push(format!("名单 {}", members.join("、")));
+    if options.links.is_some()
+        || (!options.full && !options.overview && (2..=6).contains(&order.len()))
+    {
+        let team = xaihi_pack::relations::Team::select(
+            order.iter().flat_map(|n| groups[n].iter().copied()),
+            options.combo_only,
+        )
+        .map_err(|e| Failure::input(e.to_string()))?;
+        if matches!(options.links, Some(links::Format::Json)) {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "schema":"xaihi.links.v1", "simulated":false, "version":roster.version, "rank":roster.rank,
+                    "names":order, "required":must, "comboOnly":options.combo_only,
+                    "combos":team.combos(), "incomplete":team.incomplete
+                })
+            );
+            return Ok(());
+        }
+        links::append(&team, &mut lines, options.links.is_some());
+        if options.links.is_some() {
+            println!("{}", lines.join("\n"));
+            return Ok(());
+        }
+    }
     for name in order {
         lines.push(format!("【{name}】"));
-        append_variants(
-            &mut lines,
-            &groups[name],
-            options.compact || options.overview,
-        );
+        append_variants(&mut lines, &groups[name], !options.full);
     }
     println!("{}", lines.join("\n"));
     Ok(())

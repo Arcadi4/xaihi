@@ -47,8 +47,9 @@ function expand(project, period, cycles, hp) {
   if (!scene.tracks.some(t => t.skillCasts.length)) throw Error('没有可循环的技能');
 }
 
-function audit(scene, result, period, cycles, db) {
+function audit(scene, result, period, cycles, db, onEvents) {
   const events = result.receiptHistory.toArray();
+  onEvents?.(events);
   const problems = [];
   const inputs = new Set(), started = new Map(), windows = new Set(), hits = new Map();
   const switches = [];
@@ -133,7 +134,7 @@ function audit(scene, result, period, cycles, db) {
   return { report, hits, switches, hpLoss: report.enemyHp - result.finalEnemyHealth };
 }
 
-export function rehearse(text, api, { period, cycles, hp }) {
+export function rehearse(text, api, { period, cycles, hp, onEvents }) {
   const open = input => {
     const parsed = api.openProject(input, {gameDataRepository: api.db});
     if (!parsed.ok) throw Error(JSON.stringify(parsed.issues ?? parsed.cause));
@@ -145,7 +146,7 @@ export function rehearse(text, api, { period, cycles, hp }) {
   const scene = open(output).scenarios[0];
   const battle = api.createNodeBattle(api.db, scene);
   battle.advance();
-  return { output, ...audit(scene, battle.collectResult(), period, cycles, api.db) };
+  return { output, ...audit(scene, battle.collectResult(), period, cycles, api.db, onEvents) };
 }
 
 export const MAX_PROBES = 128;

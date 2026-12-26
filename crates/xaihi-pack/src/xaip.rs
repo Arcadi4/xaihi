@@ -3,7 +3,7 @@ use crate::PackError;
 #[cfg(feature = "lab")]
 use crate::{PackSource, lab::validate_pack_id, toml_fixture::parse_json_program};
 use rusqlite::{Connection, OpenFlags};
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 #[cfg(feature = "lab")]
 use xaihi_lab::Program;
 
@@ -24,6 +24,9 @@ pub struct Card {
     pub profession: u32,
     pub weapon: u32,
     pub skills: String,
+    /// Unformatted skill groups for static team matching beside compact cards.
+    #[serde(default)]
+    pub records: Option<String>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -35,6 +38,38 @@ pub struct GearItem {
     pub level: Option<u32>,
     #[serde(default)]
     pub traits: String,
+    // Keep all ranks out of player sheets. A sheet references the item by ID.
+    #[serde(default, skip_serializing)]
+    pub facts: Option<GearFacts>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct GearFacts {
+    pub skills: Vec<Passive>,
+    pub modifiers: Vec<serde_json::Value>,
+    pub suit: Option<String>,
+    pub bonuses: Vec<SetBonus>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct SetBonus {
+    pub id: String,
+    pub name: String,
+    pub count: usize,
+    pub rank: u32,
+    pub skill: Passive,
+}
+
+#[derive(serde::Deserialize)]
+pub struct Passive {
+    pub id: String,
+    pub levels: BTreeMap<u32, PassiveLevel>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+pub struct PassiveLevel {
+    pub name: String,
+    pub text: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -51,6 +86,8 @@ pub enum View {
     Overview,
     Combo,
     ComboCompact,
+    /// Load skill records for mechanism queries without scanning equipment.
+    Mechanics,
     /// Card.skills contains the original JSON skill array for structured export.
     Sheet,
 }
@@ -84,6 +121,20 @@ impl XaipPackSource {
     }
 
     fn equipment(&self) -> Result<Vec<GearItem>, PackError> {
+        let mut evidence = self
+            .0
+            .prepare("SELECT payload FROM catalog WHERE kind='gear' ORDER BY id")?;
+        let mut items = Vec::new();
+        for row in evidence.query_map([], |r| r.get::<_, String>(0))? {
+            items.push(
+                serde_json::from_str(&row?)
+                    .map_err(|e| PackError::new(format!("invalid gear: {e}")))?,
+            );
+        }
+        if !items.is_empty() {
+            return Ok(items);
+        }
+        // v1 snapshots built before passive evidence was available.
         let mut query = self.0.prepare(
             "SELECT id, json_extract(payload,'$.name'), json_extract(payload,'$.data.weaponType'),
                     json_extract(payload,'$.data.partType'), json_extract(payload,'$.data.minWearLv'),
@@ -106,6 +157,7 @@ impl XaipPackSource {
                 part: r.get(3)?,
                 level: r.get(4)?,
                 traits: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+                facts: None,
             })
         })?;
         Ok(items.collect::<Result<Vec<_>, _>>()?)
@@ -117,10 +169,14 @@ impl XaipPackSource {
             .query_row("SELECT version,rank FROM manifest", [], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })?;
+        const SKILLS: &str = "(SELECT json_extract(payload, '$.skills') FROM catalog WHERE kind='roster' AND catalog.id=roster.id)";
+        let records = if matches!(view, View::Compact | View::ComboCompact) {
+            SKILLS
+        } else {
+            "NULL"
+        };
         let column = match view {
-            View::Sheet => {
-                "(SELECT json_extract(payload, '$.skills') FROM catalog WHERE kind='roster' AND catalog.id=roster.id)"
-            }
+            View::Sheet | View::Mechanics => SKILLS,
             View::Full => "full_text",
             View::Compact => "compact",
             View::Overview => "overview",
@@ -128,7 +184,7 @@ impl XaipPackSource {
             View::ComboCompact => "combo_compact",
         };
         let mut stmt = self.0.prepare(&format!(
-            "SELECT id,name,stars,element,profession,weapon,{column} FROM roster ORDER BY rowid"
+            "SELECT id,name,stars,element,profession,weapon,{column},{records} FROM roster ORDER BY rowid"
         ))?;
         let cards = stmt
             .query_map([], |r| {
@@ -140,6 +196,7 @@ impl XaipPackSource {
                     profession: r.get(4)?,
                     weapon: r.get(5)?,
                     skills: r.get(6)?,
+                    records: r.get(7)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;

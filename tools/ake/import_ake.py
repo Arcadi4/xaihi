@@ -8,17 +8,16 @@ import tomllib
 from pathlib import Path
 
 from mechanics import audit
+from relations import relation_rules, attach_timing
 from convert import convert, encode, patch_at
-from source import Source, save, roster, resolve_profile, catalog_profile
+from source import Source, save, roster, resolve_profile, catalog_profile, gear_catalog, read_tables
 from xaip import write_bundle
 
 
 def build(source, profile, path):
-    growth = source.read("CharGrowthTable.json")
-    chars = source.read("CharacterTable.json")
-    patches = source.read("SkillPatchTable.json")
-    texts = source.read("I18nTextTable_CN.json")
-    items = source.read("ItemTable.json")
+    inputs = read_tables(source)
+    growth, chars = inputs["CharGrowthTable"], inputs["CharacterTable"]
+    patches, texts, items = inputs["SkillPatchTable"], inputs["I18nTextTable_CN"], inputs["ItemTable"]
 
     def name(ref):
         return ref["text"] or texts[str(ref["id"])]
@@ -32,7 +31,7 @@ def build(source, profile, path):
 
     def equipment(table):
         return {key: dict(name=name(items[key]["name"]) if key in items else None, data=row)
-                for key, row in source.read(table).items()}
+                for key, row in inputs[table].items()}
 
     skills = {}
     for actor in operators.values():
@@ -44,11 +43,11 @@ def build(source, profile, path):
                                      costType=row["costType"], costValue=row["costValue"],
                                      blackboard=row["blackboard"],
                                      asset=asset if asset in source.assets["files"] else None)
-    suits = source.read("EquipSuitTable.json")
+    suits = inputs["EquipSuitTable"]
     for suit in suits.values():
         suit["names"] = [name(entry["suitName"]) for entry in suit["list"]]
-    catalog = dict(operators=operators, skills=skills, weapons=equipment("WeaponBasicTable.json"),
-                   equipment=equipment("EquipTable.json"), suits=suits)
+    catalog = dict(operators=operators, skills=skills, weapons=equipment("WeaponBasicTable"),
+                   equipment=equipment("EquipTable"), suits=suits, gear=gear_catalog(inputs))
     pack = None
     report = dict(version=source.version, sharedRevision=source.revision, files=source.used,
                   profile=profile, evidence={}, assumptions=[])
@@ -58,7 +57,8 @@ def build(source, profile, path):
             pack = tomllib.loads((path.parent / profile["template"]).read_text())
         pack, evidence = convert(source, profile, pack, growth, patches, name)
         report.update(profile=profile, evidence=evidence, assumptions=pack["provenance"])
-    return catalog, report, pack, roster(growth, texts, patches, profile["rank"])
+    rules = relation_rules(source.cache, source.version, profile["rank"])
+    return catalog, report, pack, roster(growth, texts, patches, profile["rank"], rules)
 
 
 def main():
@@ -80,6 +80,8 @@ def main():
         raise ValueError("invalid pack id")
     catalog["mechanics"] = audit(source, catalog, report["profile"], fetch_all=args.all_assets,
                                     requested=args.asset)
+    attach_timing(operators, lambda key: catalog["mechanics"]["skill/" + key].get("events"),
+                  source.revision)
     report["coverage"] = catalog["mechanics"]["summary"]
     data = encode(pack) if pack is not None else None
     source.commit()

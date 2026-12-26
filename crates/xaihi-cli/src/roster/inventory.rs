@@ -3,7 +3,7 @@ use std::{collections::BTreeSet, fs, io::Write, path::Path};
 
 const FILE: &str = ".xaihi/owned.txt";
 
-#[derive(clap::Args)]
+#[derive(clap::Args, Default)]
 pub(super) struct Inventory {
     /// Intersect the query with this workspace's .xaihi/owned.txt
     #[arg(long)]
@@ -43,6 +43,13 @@ pub(super) fn unknown(missing: &BTreeSet<&str>, known: &BTreeSet<&str>) -> Strin
 }
 
 impl Inventory {
+    pub(super) fn selection(owned: bool) -> Self {
+        Self {
+            owned,
+            ..Self::default()
+        }
+    }
+
     pub fn editing(&self) -> bool {
         self.save_owned || !self.add.is_empty() || !self.remove.is_empty()
     }

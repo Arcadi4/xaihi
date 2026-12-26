@@ -32,42 +32,58 @@ struct Skill {
 }
 
 #[derive(Serialize)]
-struct Member<'a> {
-    slot: usize,
-    name: &'a str,
-    stars: u8,
-    element: &'a str,
-    source_ids: Vec<&'a str>,
+pub(super) struct Member<'a> {
+    pub(super) slot: usize,
+    pub(super) name: &'a str,
+    pub(super) stars: u8,
+    pub(super) element: &'a str,
+    pub(super) source_ids: Vec<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    loadout: Option<loadout::Kit<'a>>,
+    pub(super) loadout: Option<loadout::Kit<'a>>,
 }
 
-#[derive(Serialize)]
-struct Step<'a> {
-    slot: usize,
-    action: &'a str,
-    skill: String,
+#[derive(Clone, Serialize)]
+pub(super) struct Step<'a> {
+    pub(super) slot: usize,
+    pub(super) action: &'a str,
+    pub(super) skill: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    source_skill_ids: Vec<String>,
-    instruction: &'a str,
+    pub(super) source_skill_ids: Vec<String>,
+    pub(super) instruction: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    at_seconds: Option<f64>,
+    pub(super) at_seconds: Option<f64>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    situational: bool,
+    pub(super) situational: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) source_line: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) skill_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) wait: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) segment: Option<usize>,
 }
 
 #[derive(Serialize)]
-struct Sheet<'a> {
-    schema: &'static str,
-    data_version: &'a str,
-    simulated: bool,
-    main_slot: usize,
-    members: Vec<Member<'a>>,
-    steps: Vec<Step<'a>>,
-    tip: Option<&'a str>,
+pub(super) struct Sheet<'a> {
+    pub(super) schema: &'static str,
+    pub(super) data_version: &'a str,
+    pub(super) simulated: bool,
+    pub(super) main_slot: usize,
+    pub(super) members: Vec<Member<'a>>,
+    pub(super) steps: Vec<Step<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) period_frames: Option<u32>,
+    pub(super) tip: Option<&'a str>,
 }
 
-fn step<'a>(text: &'a str, team: &[Member], groups: &Groups) -> Result<Step<'a>, Failure> {
+pub(super) const ACTIONS: [&str; 4] = ["普攻", "战技", "终结", "连携"];
+
+pub(super) fn step<'a>(
+    text: &'a str,
+    team: &[Member],
+    groups: &Groups,
+) -> Result<Step<'a>, Failure> {
     let invalid = || {
         Failure::input(format!(
             "请按「队员名/战技 操作说明」填写步骤，可用普攻、战技、终结、连携。收到 {text}"
@@ -91,7 +107,7 @@ fn step<'a>(text: &'a str, team: &[Member], groups: &Groups) -> Result<Step<'a>,
     };
     let (name, action) = key.split_once('/').ok_or_else(invalid)?;
     let member = team.iter().find(|m| m.name == name).ok_or_else(invalid)?;
-    let kind = ["普攻", "战技", "终结", "连携"]
+    let kind = ACTIONS
         .iter()
         .position(|k| *k == action)
         .ok_or_else(invalid)?;
@@ -123,22 +139,18 @@ fn step<'a>(text: &'a str, team: &[Member], groups: &Groups) -> Result<Step<'a>,
         instruction: instruction.trim(),
         at_seconds,
         situational,
+        source_line: None,
+        skill_id: None,
+        wait: None,
+        segment: None,
     })
 }
 
-pub(super) fn write(
-    path: &Path,
-    options: &Export,
+pub(super) fn members<'a>(
     include: &[String],
-    groups: &Groups,
-    roster: &Roster,
-) -> Result<(), Failure> {
-    if groups.len() != 4 || include.len() != 4 || options.step.is_empty() {
-        return Err(Failure::input(
-            "用 --include 指定四位不同的可用干员（主控在前），用 --step 写出操作",
-        ));
-    }
-    let mut kits = loadout::resolve(&options.loadout, &roster.gear, groups)?;
+    groups: &Groups<'a>,
+    kits: &mut std::collections::HashMap<String, loadout::Kit<'a>>,
+) -> Result<Vec<Member<'a>>, Failure> {
     let mut members = Vec::new();
     for (index, name) in include.iter().enumerate() {
         let cards = groups
@@ -160,6 +172,26 @@ pub(super) fn write(
             source_ids: cards.iter().map(|c| c.id.as_str()).collect(),
         });
     }
+    Ok(members)
+}
+
+pub(super) fn write(
+    path: &Path,
+    options: &Export,
+    include: &[String],
+    groups: &Groups,
+    roster: &Roster,
+) -> Result<(), Failure> {
+    if groups.len() != 4 || include.len() != 4 || options.step.is_empty() {
+        return Err(Failure::input(
+            "用 --include 指定四位不同的可用干员（主控在前），用 --step 写出操作",
+        ));
+    }
+    let mut kits = std::collections::HashMap::new();
+    for spec in &options.loadout {
+        loadout::resolve(&mut kits, spec, &roster.gear, groups)?;
+    }
+    let members = members(include, groups, &mut kits)?;
     let steps: Vec<_> = options
         .step
         .iter()
@@ -189,18 +221,24 @@ pub(super) fn write(
         members,
         steps,
         tip: options.tip.as_deref(),
+        period_frames: None,
     };
+    save(path, &sheet)?;
+    println!("已导出 {}", path.display());
+    Ok(())
+}
+
+pub(super) fn save(path: &Path, sheet: &Sheet) -> Result<(), Failure> {
     let data = match path.extension().and_then(|ext| ext.to_str()) {
         Some("json") => {
-            serde_json::to_string_pretty(&sheet).map_err(|e| Failure::input(e.to_string()))?
+            serde_json::to_string_pretty(sheet).map_err(|e| Failure::input(e.to_string()))?
         }
-        Some("html") => render(&sheet),
+        Some("html") => render(sheet),
         _ => return Err(Failure::input("导出文件名应以 .html 或 .json 结尾")),
     };
     File::create_new(path)
         .and_then(|mut f| f.write_all(data.as_bytes()))
         .map_err(|e| Failure::input(format!("{}: {e}", path.display())))?;
-    println!("已导出 {}", path.display());
     Ok(())
 }
 
@@ -265,7 +303,9 @@ fn render(sheet: &Sheet) -> String {
 }
 
 fn timeline(sheet: &Sheet) -> String {
-    let label = if sheet.steps.iter().any(|s| s.at_seconds.is_some()) {
+    let label = if sheet.period_frames.is_some() {
+        "计划起手 · 帧"
+    } else if sheet.steps.iter().any(|s| s.at_seconds.is_some()) {
         "计划起手 · 秒"
     } else {
         "触发顺序"
@@ -279,7 +319,11 @@ fn timeline(sheet: &Sheet) -> String {
             let tick = if s.situational {
                 "择机".to_string()
             } else if let Some(t) = s.at_seconds {
-                format!("{t} s")
+                if sheet.period_frames.is_some() {
+                    format!("{:.0} f", t * f64::from(super::axis::FPS))
+                } else {
+                    format!("{t} s")
+                }
             } else {
                 format!("{:02}", page * 6 + i + 1)
             };

@@ -3,6 +3,30 @@ import assert from 'node:assert/strict';
 import { convert, loadEndaxis } from './export.mjs';
 import { dataRevision } from './revision.mjs';
 import { moveTogether } from './grid.mjs';
+import { offsets, verifyEvents } from './schedule.mjs';
+
+const waitRange = (line, maxDelay) => ({ wait: { line, delay: 1, maxDelay } });
+assert.deepEqual(offsets([waitRange(3, 2), waitRange(5, 2)]),
+  [{ 3: 1, 5: 1 }, { 3: 1, 5: 2 }, { 3: 2, 5: 1 }, { 3: 2, 5: 2 }]);
+assert.throws(() => offsets([waitRange(3, 16), waitRange(5, 9)]), /128/);
+const hit = { event: 'hit', track: 'a', target: 'enemy', step: 2, fromStep: 1, frame: 10, delay: 0 };
+const receipts = [1, 2, 3].flatMap(round => [
+  { event: 'DamageApplied', sourceId: 'a', targetId: 'other', frame: round * 20 - 12,
+    sequence: 0, data: { castId: 'r' + round + '-step-1' } },
+  { event: 'DamageApplied', sourceId: 'a', targetId: 'enemy', frame: round * 20 - (round === 2 ? 11 : 10),
+    sequence: round === 3 ? 3 : 1, data: { castId: 'r' + round + '-step-1' } },
+  { event: 'SkillStarted', frame: round * 20 - 10, sequence: 2, data: { castId: 'r' + round + '-step-2' } },
+]);
+// Same-frame evidence must precede the input. A later round can drift even with a valid cast.
+assert.deepEqual(verifyEvents(receipts, [hit], 20, 3).map(c => c.matched), [true, false, false]);
+const ready = { ...hit, event: 'ready', skill: 'combo', fromFrame: 0, delay: 4 };
+const window = { sourceId: 'a', data: { nextSkillKey: 'combo', windowSequence: 42 } };
+const opened = { ...window, event: 'ComboWindowOpened', frame: 6, sequence: 1 };
+const consumed = { ...window, event: 'ComboWindowConsumed', frame: 10, sequence: 3 };
+const checkWindow = () => verifyEvents([opened, receipts[2], consumed], [ready], 20, 1)[0].matched;
+assert(checkWindow());
+consumed.data = { ...window.data, windowSequence: 43 };
+assert(!checkWindow());
 
 const api = await loadEndaxis(process.argv[2]);
 const sheet = {
@@ -19,6 +43,12 @@ const sheet = {
 };
 sheet.members[0].loadout = [{ id: 'wpn_pistol_0013' }, null, null, null, null];
 const { text, skipped } = convert(sheet, api);
+const longAxis = structuredClone(sheet);
+longAxis.period_frames = 4500;
+longAxis.steps[3].at_seconds = 135;
+assert.equal(JSON.parse(convert(longAxis, api).text).scenarios[0].battle.durationFrames, 4500);
+assert.throws(() => convert({ ...longAxis, period_frames: 4050 }, api), /超出场景/);
+assert.throws(() => convert({ ...longAxis, period_frames: 18001 }, api), /周期/);
 const versioned = { ...sheet, data_version: 'test' };
 const audit = { schema: 'xaihi.audit.v1', version: 'test', endaxisData: dataRevision(api.db) };
 assert.doesNotThrow(() => convert(versioned, api, { audit }));
@@ -37,6 +67,11 @@ assert.equal(tracks[0].skillCasts[0].source.skillKey, 'chr_0039_mimino_normal_sk
 const variant = { ...sheet, steps: ['战技','战技','普攻','普攻'].map(action => ({ slot: 1, action })) };
 const key = 'chr_0039_mimino_normal_skillcombo';
 const { text: alternate } = convert(variant, api, { frames: '0,45,90,120', skill: ['2=' + key, '4=chr_0039_mimino_attack2'] });
+const specified = structuredClone(variant);
+specified.steps[1].skill_id = key;
+assert.equal(JSON.parse(convert(specified, api, { frames: '0,45,90,120' }).text)
+  .scenarios[0].tracks[0].skillCasts[1].source.skillKey, key);
+assert.throws(() => convert(specified, api, { frames: '0,45,90,120', skill: ['2=bad'] }), /分支冲突/);
 const casts = JSON.parse(alternate).scenarios[0].tracks[0].skillCasts;
 assert.equal(casts[1].source.skillKey, key);
 assert.equal(casts[3].source.skillKey, 'chr_0039_mimino_attack2');

@@ -20,7 +20,17 @@ pub(super) struct Options {
 
 pub(super) fn run(options: &Options) -> Result<(), Failure> {
     let mut cmd = Command::new("python3");
-    cmd.args(["-I", "-c", include_str!("../../../tools/ake/source.py")]);
+    const SOURCE: &str = concat!(
+        "RELATION_TOML = r\"\"\"",
+        include_str!("../../../tools/ake/relations.toml"),
+        "\"\"\"\n",
+        include_str!("../../../tools/ake/timeline.py"),
+        "\n",
+        include_str!("../../../tools/ake/relations.py"),
+        "\n",
+        include_str!("../../../tools/ake/source.py")
+    );
+    cmd.args(["-I", "-c", SOURCE]);
     if let Some(path) = &options.cache {
         cmd.arg("--cache").arg(path);
     }

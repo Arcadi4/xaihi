@@ -1,0 +1,47 @@
+# Only aliases explicitly listed here can satisfy a broader state requirement.
+[families]
+"法术附着" = ["电磁附着", "寒冷附着", "自然附着", "灼热附着"]
+"法术异常" = ["导电", "冻结", "腐蚀", "燃烧"]
+"物理异常" = ["击飞", "倒地", "猛击", "碎甲"]
+"法术爆发" = ["自然爆发", "电磁爆发", "灼热爆发", "寒冷爆发"]
+
+# Full sentence matches only. Named groups keep state checks apart from events.
+# Each list is a disjunction. A joint-state test requires all its states.
+[triggers]
+'主控干员对敌人造成重击后' = ["heavy"]
+'主控干员对处于(?P<needs>.+?)状态的(?:目标|敌人)(?:进行|造成)重击(?:时|后)' = ["heavy"]
+'主控干员对不处于(?P<absent>.+?)状态的敌人造成重击后' = ["heavy"]
+'处于(?P<needs>.+?)状态的敌人受到主控干员重击后' = ["heavy"]
+'主控干员的重击或处决，命中处于(?P<needs>.+?)状态的敌人后' = ["heavy", "execute"]
+'小队内其他干员的连携技造成伤害时' = ["otherComboDamage"]
+'主控干员受到攻击后(?:，如果(?P<gate>生命值低于[0-9.]+%))?' = ["attacked"]
+'有敌人进入(?P<state>.+?)状态或(?P=state)状态被消耗后' = ["enter", "consume"]
+
+'身上黏附有(?P<needs>.+?)的敌人进入(?P<state>.+?)状态时' = ["enter"]
+'被(?P<needs>.+?)的敌人进入(?P<state>.+?)状态时' = ["enter"]
+'有敌人被施加(?P<state>.+?)或(?P=state)被消耗时' = ["apply", "consume"]
+'有敌人被施加(?P<state>.+?)或受到法术爆发伤害时' = ["apply", "burst"]
+'有敌人被施加(?P<state>.+?)时' = ["apply"]
+'有敌人同时处于(?P<state>.+?)状态时' = ["joint"]
+'有敌人的(?P<state>.+?)被消耗或吸收后' = ["consume", "absorb"]
+'附近目标的(?P<state>.+?)被消耗时' = ["consume"]
+'有敌人达到(?P<stacks>[0-9]+)层(?:及以上)?(?P<state>.+?)时' = ["enter"]
+'有?敌人进入(?P<stacks>[0-9]+)层(?:及以上)?(?P<state>.+?)(?:状态)?时' = ["enter"]
+'有敌人进入(?P<state>.+?)状态(?:时|后)' = ["enter"]
+'(?P<needs>.+?)的生命回复次数耗尽后' = ["depleted"]
+'(?P<gate>自身.+?已满时)' = ["full"]
+'有敌人失衡，或触发失衡节点时' = ["stagger", "breakpoint"]
+
+# Positive verb immediately before a marked term. References alone are not producers.
+[outputs]
+damage = '(?:造成|进行)(?:一次|多段|少量|大量|额外|一半的|一定|范围|高额|持续|多次)*$'
+apply = '(?:施加|附着|造成|使其进入|使该目标进入)(?:短暂的|长时间|一次|[0-9]+层)?$|伤害(?:和|并)$|施加[^，。和]{1,8}和$'
+consume = '消耗(?:其|目标|敌人身上)?(?:全部的|所有)?$'
+burst = '造成(?:一次)?$'
+heal = '(?:立即|大量|同时|后|，|。|^)$'
+
+[filters]
+negative = '不再|不会|无法|未能|不能|没有|免疫|未施加|不施加|不造成|若|如果|未造成|不消耗|未消耗'
+reference = '^(?:状态)?(?:会|时|的敌人|的目标|后可|或.+?状态时)|^和.+?会'
+condition = '若|如果|命中|消耗|受到攻击|精准|额外|首次|第.次|反击|延迟|之后|期间|还会|返还|立盾'
+ignore = ["#ba.consume", "#ba.absorb", "#ba.return", "#ba.lastcombo", "#ba.physicalstatus", "#ba.spellstatus", "#ba.spellinflict"]

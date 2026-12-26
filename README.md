@@ -1,18 +1,91 @@
-# xaihi
+# xaihi · 终末地配队与排轴
 
-面向 Agent 的《明日方舟：终末地》战斗研究与决策工具。玩家提出目标，Agent 根据持有名单与机制选择队伍、装备和打法。xaihi 用可复跑的实验回答**哪一轮会断、哪一步最怕按早、改动后要多切几次人**。
+给 Agent 一份《明日方舟：终末地》的干员名单，问它**谁主控、连携怎么接、连续打几轮会在哪一步断**。xaihi 用本地图鉴查技能和装备，把打法写成可编辑的 `.axis` 文件，还能接入 Endaxis 逐轮复盘。
 
-**xaihi 负责研究，战斗交给独立后端。** 当前接入 Endaxis 的本地回执。标准版不编译战斗模拟器，不下载或加载 Endaxis，也不上传玩家数据。没有回执时仍可配队、查装备、解释技能和导出计划轴。真实表现需要客户端验证。
+*An Agent Skill and local CLI for Arknights: Endfield. Build a team from your roster, compare loadouts and trace a failed combo to the exact input.*
 
-[0.1.0 更新与迁移](CHANGELOG.md) · [Agent 使用指南](skills/xaihi/SKILL.md) · [职责与证据边界](docs/backends.md) · [开发计划](docs/plan.md) · [可选规则实验版](docs/lab.md)
+[安装 Skill](#install-skill) · [运行示例](#quick-start) · [轴语法](docs/rotation-compiler.md) · [回放环境](tools/endaxis/README.md) · [数据来源](docs/data/akedata.md)
 
-## 从玩家需求到战斗证据
+> 我有米米诺、黎风、管理员和余烬。想少切人，米米诺固定用明日之星。帮我排一轮，说明两次连携分别等什么条件。
+
+| 想做的事 | 需要准备 | 能得到什么 |
+| --- | --- | --- |
+| 按持有名单配队、查装备 | xaihi CLI 和本地图鉴 | 四人分工、技能来源、连携前提与缺口 |
+| 编写操作轴 | 同上 | 按键顺序、装备槽位和静态报错行 |
+| 比较配装、检查循环 | 另需 Bun 和可信的本地 Endaxis | 每轮是否开窗、实际起手、断轴位置和技力变化 |
+
+Skill 负责指导 Agent，CLI 执行查询和验收。下载 Skill 不会安装 CLI，也不含游戏数据或战斗引擎。普通查询离线运行。回放属于模拟，游戏内表现仍需实测。
+
+<a id="install-skill"></a>
+## 安装 Skill
+
+第一次使用，建议先[克隆仓库并跑通查询](#quick-start)，再在同一个目录中选择一种安装方式。已有 CLI、图鉴和 Skill 时可以直接提问。
+
+**Codex 和其他支持 Agent Skills 的工具**可用 Node.js 的 `npx` 安装。下面以当前项目的 Codex 为例。
+
+```sh
+npx skills add Arcadi4/xaihi --skill xaihi -a codex
+```
+
+**Claude Code** 可通过本仓库维护的社区市场安装。
+
+```sh
+claude plugin marketplace add Arcadi4/xaihi
+claude plugin install xaihi@xaihi
+```
+
+**手动安装**可[下载 Skill 压缩包](https://github.com/Arcadi4/xaihi/releases/tag/skill-v0.1.0)，或复制 [skills/xaihi](skills/xaihi) 整个目录到客户端的技能目录。请保留 `SKILL.md`、同目录的指南和 `agents/`。重新打开会话后，在 Codex 中用 `$xaihi` 加上你的名单和需求。
+
+<a id="quick-start"></a>
+## 从零跑通一次配队
+
+下面是 Bash 示例。准备 Git、Rust 和 Cargo（本仓库用 Rust 1.100 验证）、Python 3.11+ 和 curl。首次刷新从 AKEData 下载公开表格，在当前目录生成 `.xaihi/ake/`。如果已经克隆仓库，直接从构建命令开始。
+
+```sh
+git clone https://github.com/Arcadi4/xaihi.git
+cd xaihi
+cargo build --release --locked -p xaihi-cli
+export PATH="$PWD/target/release:$PATH"
+xaihi data refresh
+xaihi data roster --include 米米诺,黎风,管理员,余烬
+```
+
+看到四人技能卡和连携条件就完成了第一次查询。用同一终端启动 Agent，或让它能在 PATH 中找到 `xaihi`。缓存和持有名单按工作目录读取。换目录时可指定 `--cache 目录` 或使用[单文件离线包](#单文件离线包)。
+
+先用固定帧示例做静态检查，全程无需 Endaxis。
+
+```sh
+xaihi compile fixtures/rotation/mimino.axis --emit plan.html
+```
+
+用浏览器打开生成的 `plan.html`。它是一份操作计划。若要确认每一步在多轮战斗中都能执行，继续阅读下一节。已有输出文件不会被覆盖。
+
+## 像写代码一样排轴
+
+将队伍、装备、动作和每轮要求放进一份 UTF-8 的 [源文件](fixtures/rotation/mimino.axis)。编译器会检查时间、分支、槽位和候选前置来源。也可以参考[事件轴](fixtures/rotation/tactics.axis)，用锚点和 `普攻 x5` 排序，用 `when` 等开窗、`after` 等命中。回放只在指定的偏移范围内找解，并逐轮复查。
+
+[基础刷新只下载表格](docs/data/akedata.md)。带 `普攻 x5` 的示例还需要[五段普攻时间轴](docs/rotation-compiler.md#attack-data)，缺失时会提示 `E_CHAIN`。
+
+```sh
+target/release/xaihi data gear 明日之星 点剑战术手套 --rank 1
+target/release/xaihi compile fixtures/rotation/mimino.axis
+
+# 先准备米米诺的分段数据，并设置 ENDAXIS 为已构建的可信源码目录
+target/release/xaihi run fixtures/rotation/auto.axis \
+  --source "$ENDAXIS" --cycles 18 --hp 10000000 --lock chosen.axis --report battle.json
+```
+
+正式验收要求四人各五槽齐全。[自动配装示例](fixtures/rotation/auto.axis)锁定一件武器，其余用 `auto` 选取。回放按验收条件淘汰失败者，再比较通过者的木桩掉血。默认输出逐人配装和每条事件的匹配次数。加 `--json` 读取结构化摘要，用 `--lock` 保存通过的轴。自动候选使用图鉴，未核实玩家库存，默认最多 8 套。
+
+[轴语言与验收](docs/rotation-compiler.md)给出时间单位、命令、错误行、回放证据和同轴换装对照。标准版的 compile 只做本地检查。外部回放失败时，先查 `review.firstProblem.source.line`，再改相应的动作。
+
+## 已有回放报告时如何复查
 
 ```mermaid
 flowchart LR
     A["玩家条件"] --> B["Agent 选择队伍与打法"]
     C["本地图鉴与持有名单"] --> B
-    B --> D["可编辑计划与实验条件"]
+    B --> D["编译 .axis 源文件与验收条件"]
     D --> E["独立 Endaxis 环境"]
     E --> F["战斗回执"]
     F --> G["xaihi-core 验收与容错研究"]
@@ -20,8 +93,7 @@ flowchart LR
 ```
 
 ```sh
-cargo build --release --locked -p xaihi-cli
-target/release/xaihi guide
+# 已有回放报告时，替换下面的文件名
 target/release/xaihi review endaxis --report report.json --min-combos 2 --max-switches 0 --no-sp-loss
 target/release/xaihi tolerance endaxis --report offsets.json --min-combos 2 --max-switches 0 --no-sp-loss
 ```
@@ -47,10 +119,12 @@ target/release/xaihi --bundle "$bundle" data evidence summary
 
 ```sh
 xaihi data roster --rarity 5 --include 管理员,洛茜,祀,小刻,洁尔佩塔 --must 小刻 --overview
-xaihi data roster --include 小刻,洁尔佩塔,噗切娜,赛希 --compact
+xaihi data roster --include 小刻,洁尔佩塔,噗切娜,赛希
 ```
 
 查询本地缓存使用 Python 3.11+，XAIP 可直接读取。先按关键词和连携初筛，再读候选人的完整战技、连携和终结技。用 `--must`、`--exclude` 标明必带或禁用，不会扩大持有范围。只看连携用 `--combo-only`。星级和点名取并集。同名记录归组展示，差异保留。技能说明适合选人，实际时序需要战斗回执。
+
+筛选后剩 2 到 6 个名字时，默认先列出每个连携需要的事件、状态来源和缺口，再给出技能卡片。例如佩丽卡连携可以提供导电，艾维文娜还需主控在同一目标仍有相应状态时重击。连携候选不保证能打出。旧缓存可用 `xaihi data refresh --offline` 重建，已有 XAIP 需重新导入才能显示新增字段。见[数据驱动的队伍关联](docs/team-links.md)与[来源核对](docs/data/akedata.md#技能机制)。
 
 ### 让 Agent 记住名单、导出配队单
 

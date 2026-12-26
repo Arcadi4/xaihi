@@ -201,10 +201,10 @@ class SnapshotTests(unittest.TestCase):
         cache = self.bundle.parent
         (cache / "roster.json").write_text(json.dumps(dict(
             version="fixture", rank=9, operators=self.rows)))
-        for flags in ([], ["--compact"], ["--overview"], ["--combo-only"],
+        for flags in ([], ["--full"], ["--full", "--combo-only"], ["--compact"], ["--overview"], ["--combo-only"],
                       ["--compact", "--combo-only"]):
             expected = render(dict(version="fixture", rank=9, operators=self.rows),
-                              {5}, {"乙"}, "--compact" in flags, {"甲"}, {"乙"},
+                              {5}, {"乙"}, "--full" not in flags, {"甲"}, {"乙"},
                               "--combo-only" in flags, "--overview" in flags)
             args = ["data", "roster", "--rarity", "5", "--include", "乙",
                     "--must", "甲", "--exclude", "乙", *flags]
@@ -214,3 +214,108 @@ class SnapshotTests(unittest.TestCase):
             self.assertEqual(cached, expected + "\n")
         self.assertIn("缺少必带", self.cli("data", "roster", "--include", "甲",
                                       "--must", "乙", success=False))
+
+    def test_default_card_and_legacy_aliases_omit_ids_and_normal_attacks(self):
+        self.rows["a"]["skills"].append(dict(type=0, name="普通攻击", description="四段攻击"))
+        write_bundle(self.bundle, self.report, {}, self.rows, [])
+        args = ("data", "roster", "--include", "a")
+        default = self.cli(*args)
+        self.assertIn("重击后", default)
+        self.assertNotIn("四段攻击", default)
+        self.assertNotIn("profession=", default)
+        self.assertEqual(default, self.cli(*args, "--compact"))
+        self.assertEqual(default, self.cli(*args, "--mechanics", "--compact"))
+        full = self.cli(*args, "--full")
+        self.assertIn("四段攻击", full)
+        self.assertIn("profession=", full)
+        self.assertIn("s 未知", full)
+        self.cli(*args, "--full", "--overview", success=False)
+
+    def test_misaligned_branch_stats_are_not_assigned_to_another_skill(self):
+        self.rows["a"]["skills"][0].update(ids=["s", "t"], stats=[None])
+        cache = self.bundle.parent
+        (cache / "roster.json").write_text(json.dumps(dict(version="v1", rank=9, operators=self.rows)))
+        exe = os.getenv("XAIHI_TEST_BIN", ROOT / "target/release/xaihi")
+        if not Path(exe).is_file():
+            self.skipTest("build xaihi first for CLI round trips")
+        for flags in ([], ["--mechanics=json"], ["--mechanics=gaps"]):
+            result = subprocess.run([exe, "data", "roster", "--cache", cache, *flags],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("技能 ID 与分支数值数量不符", result.stderr)
+
+    def test_mechanics_cache_and_standalone_with_modes_and_repeated_terms(self):
+        from source import roster
+        group = dict(name=dict(text="新技能"), desc=dict(text=""), skillGroupType=3, skillIdList=["s"],
+                     conditionId1="armed", conditionId2="plain",
+                     conditionName1=dict(text="条件一"), conditionName2=dict(text="条件二"),
+                     conditionDesc1=dict(text="/*状态成立*/"), conditionDesc2=dict(text="其他状态"),
+                     conditionPostDesc1=dict(text="当有敌人进入{count:0}层<#ba.mark>标记</>状态时可以发动。\n"
+                                             "延迟1.5秒后施加<#ba.mark>标记</>，随机开出以下物品：\n"
+                                             "甲：<@ba.heal>治疗</>。\n乙：移除<#ba.mark>标记</>。"),
+                     conditionPostDesc2=dict(text="受击后可以发动。\n<@ba.info>注释一。若状态消失，补充说明。</>"))
+        patch = dict(skillId="s", level=9, coolDown=18, costType=0, costValue=0,
+                     blackboard=[dict(key="count", value=2)],
+                     subDescDataList=[dict(name=dict(text="标记时长（秒）"), desc="5", conditionId="armed")])
+        actor = dict(name=dict(text="甲"), rarity=5, charTypeId="Pulse", profession=1,
+                     weaponType=2, skillGroupMap={"g": group})
+        rows = roster({"a": actor}, {}, {"s": {"SkillPatchDataBundle": [patch]}}, 9)
+        write_bundle(self.bundle, self.report, {}, rows, [])
+        cache = self.bundle.parent
+        (cache / "roster.json").write_text(json.dumps(dict(version="fixture", rank=9, operators=rows)))
+        args = ["data", "roster", "--include", "甲", "--must", "甲", "--combo-only"]
+        exe = os.getenv("XAIHI_TEST_BIN", ROOT / "target/release/xaihi")
+        for flag in ("--mechanics", "--mechanics=json"):
+            out = self.cli(*args, flag)
+            cached = subprocess.check_output([exe, *args, flag, "--cache", cache], text=True)
+            self.assertEqual(cached, out)
+            if flag == "--mechanics":
+                self.assertEqual(out, self.cli(*args))
+                self.assertIn("(条件一)标记时长（秒）=5", out)
+                self.assertIn("当有敌人进入2层标记状态时", out)
+                self.assertNotIn("说明缺失", out)
+                self.assertIn("随机追加", out)
+                self.assertIn("必带", out)
+        data = json.loads(out)
+        self.assertEqual(data["schema"], "xaihi.mechanics.v1")
+        self.assertFalse(data["simulated"])
+        op, = data["operators"]
+        self.assertTrue(op["required"])
+        skill, = op["variants"][0]["skills"]
+        self.assertEqual(skill, rows["a"]["skills"][0])
+        self.assertEqual(skill["ids"], ["s"])
+        first, second = skill["modes"]
+        self.assertEqual(first["when"], "状态成立")
+        self.assertEqual(first["trigger"], "当有敌人进入2层标记状态时")
+        self.assertIn("{count:0}", first["description"])
+        self.assertEqual(second["trigger"], "受击后")
+        self.assertEqual(second["terms"][0]["tag"], "@ba.info")
+        main, random = first["effects"]
+        self.assertEqual(main["delaysSeconds"], [1.5])
+        self.assertEqual(random["choices"], ["甲：治疗。", "乙：移除标记。"])
+        self.assertEqual([t["text"] for t in first["terms"]], ["标记", "标记", "治疗", "标记"])
+        raw = first["description"].encode()
+        offsets = [t["offset"] for t in first["terms"]]
+        self.assertEqual(offsets, sorted(set(offsets)))
+        for term in first["terms"]:
+            self.assertTrue(raw[term["offset"]:].startswith(term["text"].encode()))
+        self.assertEqual(json.loads(self.cli(*args, "--mechanics=json", "--compact")), data)
+        summary = self.cli(*args, "--mechanics=gaps")
+        self.assertIn("1/1", summary)
+        self.assertIn("[条件一]", summary)
+        self.assertNotIn("[条件二]", summary)
+        self.assertNotIn("术语位置", summary)
+
+    def test_mechanics_honors_selection_and_never_edits(self):
+        args = ("data", "roster", "--mechanics=json", "--rarity", "5", "--must", "甲")
+        result = json.loads(self.cli(*args))
+        op, = result["operators"]
+        self.assertEqual([v["id"] for v in op["variants"]], ["a", "b"])
+        self.assertEqual([s["type"] for s in op["variants"][0]["skills"]], [3, 1])
+        self.assertTrue(op["variants"][0]["skills"][0]["gaps"])
+        for flag in ("--overview", "--names", "--save-owned", "--add=甲", "--remove=乙",
+                     "--gear-options=all", "--export=plan.json"):
+            self.cli("data", "roster", "--include", "甲", "--mechanics", flag, success=False)
+        self.assertFalse((self.bundle.parent / ".xaihi/owned.txt").exists())
+        self.cli("data", "roster", "--include", "甲", "--save-owned")
+        self.cli("data", "roster", "--owned", "--mechanics", "--must", "乙", success=False)

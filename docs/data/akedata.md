@@ -15,7 +15,7 @@ python3 -B -m unittest discover -s tools/ake
 
 ## 刷新范围
 
-`data refresh` 只刷新当前工作目录下的 `.xaihi/ake/`，不改模拟包、轴和其他文件格式。原样保存 manifest.json、asset-sync-index.json、public/.../TableCfg/ 下的八张表和 public/Json/ 下映射引用的 SkillData、BuffData。默认只拉清单与八张表，不需要任何参考干员的模拟脚本。只有显式指定 `--profile` 才额外读取映射中的技能与效果资源。每次联网重新获取两份清单，downloaded 仅统计重新下载的数据文件。下载或校验失败时不发布待写入内容。文件逐个替换，请勿并发写入同一缓存。
+`data refresh` 只刷新当前工作目录下的 `.xaihi/ake/`，不改模拟包、轴和其他文件格式。原样保存 manifest.json、asset-sync-index.json、public/.../TableCfg/ 下的八张表和 public/Json/ 下映射引用的 SkillData、BuffData。默认只拉清单与八张表，不需要任何参考干员的模拟脚本。[普攻连段的时间轴](../rotation-compiler.md#attack-data)需单独获取。只有显式指定 `--profile` 才额外读取映射中的技能与效果资源。每次联网重新获取两份清单，downloaded 仅统计重新下载的数据文件。下载或校验失败时不发布待写入内容。文件逐个替换，请勿并发写入同一缓存。
 
 刷新与离线导入可传相同的 --cache、--profile 和 --version。优先级为命令行版本、配置中的 version、清单最新版本。历史版本若只在刷新时指定，离线导入也需显式传入。日常本地查询不会自动联网。
 
@@ -24,17 +24,38 @@ python3 -B -m unittest discover -s tools/ake
 已有旧索引时执行一次 `xaihi data refresh --offline` 补齐星级、属性、职业及武器类型。没有缓存时先联网刷新一次。查询不联网，也不会写入缓存。
 
 ```sh
-xaihi data roster --rarity 4,5 --include 管理员,洛茜 --compact
+xaihi data roster --rarity 4,5 --include 管理员,洛茜
 xaihi data roster --include chr_0004_pelica
 xaihi data roster --rarity 5 --include 小刻,洁尔佩塔 --must 小刻 --exclude 昼雪 --overview
-xaihi data roster --include 佩丽卡,艾维文娜 --compact --combo-only
+xaihi data roster --include 佩丽卡,艾维文娜 --combo-only
 ```
 
-可以指定 --cache。星级和额外姓名或 ID 取并集，未指定条件时显示全部。名字精确匹配，同名记录按资料和技能说明归组。省略 --compact 可查看普攻、技能名称、职业与武器枚举。每条技能说明保留触发前提，避免仅凭“治疗”等关键词推断稳定性。
+可以指定 --cache。星级和额外姓名或 ID 取并集，未指定条件时显示全部。名字精确匹配，同名记录按资料和技能说明归组。加 `--full` 可查看普攻、技能名称、职业与武器枚举。每条技能说明保留触发前提，避免仅凭“治疗”等关键词推断稳定性。
 
 --must 与 --exclude 接收逗号分隔的姓名。先用 --rarity 和 --include 指定持有池，必带不会扩大它。未指定持有池时范围是全图鉴。必带缺失、必带与禁用冲突、必带超过四位、未知姓名会报错。查询允许少于四人，方便单独查技能。星级人数上限和最终四人约束仍由选队者核对。
 
-大名单可用 --overview 查看完整连携说明和战技、终结技的部分关键词。关键词仅表示原文出现过，可能附有条件，遗漏也不等于没有。选定后用 --include 四个名字 --compact 查完整技能说明。--combo-only 只看连携，和 --overview 互斥。
+大名单可用 --overview 查看完整连携说明和战技、终结技的部分关键词。关键词仅表示原文出现过，可能附有条件，遗漏也不等于没有。选定后用 --include 四个名字 查完整技能说明。--combo-only 只看连携，和 --overview 互斥。
+
+## 技能机制
+
+普通配队用 `data roster --include 名单`。2 到 6 个名字会自动列出候选联动。只看关系用 `--links`，分析程序用 `--links=json`。已有缓存或包缺少关联数据时可按[队伍关联说明](../team-links.md)重建。
+
+
+默认卡片显示战技、连携、终结技和常用的时间、概率、技力参数。需要普攻和来源 ID 时用 `--full`。旧的 `--compact` 与 `--mechanics` 调用仍可读默认卡片。缓存和新 XAIP 共用卡片生成器。旧包保留生成时的文字，更新缓存后还需重新导入。
+
+```sh
+xaihi --bundle "$bundle" data roster --include 佩丽卡 --full
+xaihi --bundle "$bundle" data evidence skill/技能ID
+```
+
+导入时按技能 ID 和等级唯一匹配补丁。仅当所有分支的数值一致且格式已知时替换占位符。连携以明确的“可以发动。”分隔，复合前提保留整句。明确列出的随机追加与前文分开。未量化的延迟、面板变量和缺失参数保留未知。条件、命中和生效时间仍需结合战斗回执验证。
+
+排查导入问题时可在同一查询加 `--mechanics=json` 读取非普攻记录，或加 `--mechanics=gaps` 按档案汇总已发现的缺口。可配合 `--combo-only`，不用于写入、导出或初筛。JSON 的 `operators[].variants[].skills[]` 直接沿用图鉴字段。
+
+- `type`、`ids` 和按相同顺序排列的 `stats` 保留各分支数值。`stats[].parameters` 保留上游标题、值与 conditionId。
+- `description` 为未替换的纯文本，`terms[].offset` 按该段 UTF-8 字节计。`bindings` 记录替换值。公共说明和 `modes[]` 各自保留可识别的 `trigger` 和按原文分行的 `effects`，其中 `choices` 是明确列出的随机选项。缺少触发字段不能推断为无条件。
+- `facts[]` 保留公共说明和分型各自的触发事件、前提、效果候选及来源。默认只解析能匹配完整触发句的规则。已有并且校验通过的技能资产还会提供 `timing.byId` 中的顶层动作帧与条件。普通查询全程离线。
+- `gaps` 只列已识别的缺口。旧索引可用 `data refresh --offline` 从原表重建。
 
 ## 怎样读输出
 

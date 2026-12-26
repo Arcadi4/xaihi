@@ -62,13 +62,16 @@ impl RoundLimits {
     }
 }
 
-#[derive(clap::Args)]
-struct Checks {
+#[derive(clap::Parser)]
+pub(crate) struct Checks {
     #[command(flatten)]
     limits: RoundLimits,
     /// Require nonnegative total SP change and, if available, last boundary change
     #[arg(long)]
     no_sp_loss: bool,
+    /// Minimum overall SP change, independent of the last inter-round change
+    #[arg(long, value_parser=finite_delta, allow_negative_numbers=true)]
+    min_sp_delta: Option<f64>,
     /// Reject reports without target lifecycle or dummy HP checks
     #[arg(long)]
     require_target_check: bool,
@@ -78,6 +81,13 @@ struct Checks {
     /// Print multiline JSON for readers with a per-line limit
     #[arg(long)]
     pretty: bool,
+}
+
+fn finite_delta(text: &str) -> Result<f64, &'static str> {
+    text.parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .ok_or("expected a finite SP change")
 }
 
 impl Checks {
@@ -158,10 +168,27 @@ impl Observation {
         let mut violations: Vec<_> = findings
             .failed_rounds
             .into_iter()
-            .map(|(reason, rounds)| json!({"reason":reason,"rounds":rounds}))
+            .map(|(reason, rounds)| {
+                let check = match reason {
+                    "switch count unavailable" | "switch count" => Some("max-switches"),
+                    "input count" => Some("max-inputs"),
+                    "insufficient combos" => Some("min-combos"),
+                    _ => None,
+                };
+                json!({"reason":reason,"check":check,"rounds":rounds})
+            })
             .collect();
+        if self.origin["equipment"] == "incomplete" {
+            violations.push(json!({"reason":"incomplete equipment","check":"equipment"}));
+        }
+        if checks
+            .min_sp_delta
+            .is_some_and(|x| findings.sp_delta + research::SP_EPSILON < x)
+        {
+            violations.push(json!({"reason":"SP delta below minimum","check":"min-sp-delta"}));
+        }
         if checks.no_sp_loss && declining {
-            violations.push(json!({"reason":"SP decline"}));
+            violations.push(json!({"reason":"SP decline","check":"no-sp-loss"}));
         }
         if checks.require_target_check
             && !matches!(
@@ -169,7 +196,8 @@ impl Observation {
                 Some("dummy-hp" | "lifecycle")
             )
         {
-            violations.push(json!({"reason":"target check unavailable"}));
+            violations
+                .push(json!({"reason":"target check unavailable","check":"require-target-check"}));
         }
         let first = self
             .problems
@@ -203,6 +231,9 @@ impl Observation {
             "problemCount":self.problems.len(), "firstProblem":assessment.first, "violations":assessment.violations,
             "sustainability":"unproven"
         });
+        if let Some(threshold) = checks.min_sp_delta {
+            result["minSpDelta"] = json!(threshold);
+        }
         if checks.rounds {
             result["rounds"] = json!(rows);
         }

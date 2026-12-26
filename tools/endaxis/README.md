@@ -1,5 +1,9 @@
 # 将 xaihi 配队单导入 Endaxis
 
+有 `.axis` 源文件时，执行 `target/release/xaihi run plan.axis --source "$ENDAXIS" --cycles 3`。调用 JSON 接口加 `--json`。也可直接调用 `bun --no-install tools/endaxis/run.mjs plan.axis --source "$ENDAXIS" --cli target/release/xaihi --cycles 3`，默认输出 JSON，加 `--human` 看简报。两个入口共享同一套正式验收，逐人核对五槽。`gear 干员 auto` 允许补齐装备，`--lock 新文件.axis` 只在通过后保存具体配装和事件延迟。详见[正式验收与自动配装](../../docs/rotation-compiler.md#正式验收与自动配装)。下文单独转换、复跑和复审历史报告的低层命令仍可用，未提供构筑证据的报告不能证明配装完整。
+
+事件轴先用首轮的开窗、命中回执定帧，再按固定周期逐轮验证。自动普攻衔接受阻时会核对上一段的可操作回执，调整记录见 `adjustments`。用 `--report 新文件.json` 保留各次尝试的摘要与所选方案的逐轮核对，用 `--sheet 新配队.json --project 新项目.json` 保存已定帧的配队单和单轮项目。验收失败也可能导出候选，交付前请确认运行摘要的 `ok`。
+
 把转换后的项目 JSON 交给玩家，在 Endaxis 的项目导入界面选择该文件即可。原始 `xaihi.team.v1` 配队单、HTML 手册、`.xai` 模拟轴各自保留。转换单向进行。
 
 这些脚本是 xaihi 的可选本地适配器，会执行 `--source` 指定目录中的代码。仅在有权使用的可信环境中运行。上游公开仓库未见明确的第三方再分发许可，详见[核对记录](../../docs/backends.md#endaxis-许可与集成边界)。已有战斗报告时，直接用 `xaihi review endaxis --report report.json`，无需准备上游环境。

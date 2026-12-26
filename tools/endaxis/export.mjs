@@ -24,6 +24,13 @@ export async function loadEndaxis(root) {
   return { db, build, createEmptyProject, serializeProjectDocument, openProject, route };
 }
 
+export function operatorFor(member, db) {
+  const matches = db.getOperators().filter(op => op.skills.some(s =>
+    member.source_ids.some(id => s.key.startsWith(id + '_'))));
+  requireThat(matches.length === 1, 'Endaxis 干员匹配失败 ' + member.name);
+  return matches[0];
+}
+
 function makeTrack(member, operator, { db, build }) {
   const kit = member.loadout ?? Array(5).fill(null);
   requireThat(Array.isArray(kit) && kit.length === 5, '配装应有五个槽位');
@@ -61,6 +68,7 @@ export function castSource(operator, label, override, api) {
 export function convert(sheet, api, { frames, skill = [], audit } = {}) {
   requireThat(sheet.schema === 'xaihi.team.v1' && sheet.members?.length === 4 &&
     sheet.main_slot === 1 && Array.isArray(sheet.steps) && sheet.steps.length, '需要主控在首位的 xaihi.team.v1 四人配队单');
+  requireThat(!sheet.pendingEquipment, 'auto 尚未选定装备，请先运行 xaihi run');
   if (audit !== undefined) {
     requireThat(audit?.schema === 'xaihi.audit.v1' && sheet.data_version && sheet.data_version === audit.version,
       '配队单数据版本与审计记录不一致');
@@ -69,12 +77,14 @@ export function convert(sheet, api, { frames, skill = [], audit } = {}) {
   const project = api.createEmptyProject({ createdWith: 'xaihi', scenarioName: sheet.members[0].name + ' · 计划轴' });
   requireThat(project.schemaVersion === 4 && project.fps === 30, '仅验证过 Endaxis v4 / 30 FPS');
   const scenario = project.scenarios[0];
+  if (sheet.period_frames !== undefined) {
+    requireThat(Number.isSafeInteger(sheet.period_frames) && sheet.period_frames > 0 &&
+      sheet.period_frames <= 18000, '单轮周期应为 1 至 18000 帧');
+    scenario.battle.durationFrames = sheet.period_frames;
+  }
   const team = sheet.members.map((m, i) => {
     requireThat(m.slot === i + 1 && Array.isArray(m.source_ids), '队员槽位或来源 ID 不完整');
-    const matches = api.db.getOperators().filter(op => op.skills.some(s =>
-      m.source_ids.some(id => s.key.startsWith(id + '_'))));
-    requireThat(matches.length === 1, 'Endaxis 干员匹配失败 ' + m.name);
-    return matches[0];
+    return operatorFor(m, api.db);
   });
   requireThat(new Set(team).size === 4, '干员不能重复');
   scenario.tracks = team.map((op, i) => makeTrack(sheet.members[i], op, api));
@@ -91,6 +101,7 @@ export function convert(sheet, api, { frames, skill = [], audit } = {}) {
   let previous = -1;
   sheet.steps.forEach((step, i) => {
     const n = i + 1;
+    requireThat(!step.wait, '事件时点尚未求解，请先运行 run.mjs，第 ' + n + ' 步');
     const slot = step.slot - 1;
     requireThat(Number.isInteger(step.slot) && team[slot], '无效轨道 ' + step.slot);
     requireThat(step.situational === undefined || typeof step.situational === 'boolean',
@@ -108,7 +119,17 @@ export function convert(sheet, api, { frames, skill = [], audit } = {}) {
       startFrame < scenario.battle.durationFrames, '帧数倒序或超出场景，第 ' + n + ' 步');
     requireThat(track.skillCasts.at(-1)?.placement.startFrame !== startFrame, '同一轨道同帧冲突，第 ' + n + ' 步');
     previous = startFrame;
-    const source = castSource(team[slot], step.action, keys.get(n), api);
+    const selected = step.skill_id;
+    requireThat(selected === undefined || (typeof selected === 'string' && selected &&
+      (!keys.has(n) || keys.get(n) === selected)), '技能分支冲突，第 ' + n + ' 步');
+    const segmentKey = step.segment === undefined ? undefined
+      : team[slot].playerActionRoutes.basicAttack?.normalAttackSkillKeys?.[step.segment - 1];
+    const source = castSource(team[slot], step.action, selected ?? keys.get(n) ?? segmentKey, api);
+    if (step.segment !== undefined) {
+      requireThat(step.action === '普攻' && Number.isInteger(step.segment) && step.segment > 0 &&
+        segmentKey === source.skillKey,
+        '普攻段与后端不一致，第 ' + (step.source_line ?? n) + ' 行第 ' + step.segment + ' 段');
+    }
     const ids = step.source_skill_ids;
     requireThat(ids === undefined || (Array.isArray(ids) && ids.includes(source.skillKey)),
       '第 ' + n + ' 步与图鉴技能 ID 不一致 ' + source.skillKey);

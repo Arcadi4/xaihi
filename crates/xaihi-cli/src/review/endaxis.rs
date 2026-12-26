@@ -49,6 +49,30 @@ fn load<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, Failure> {
     .map_err(|e| invalid(&e.to_string()))
 }
 
+// Older standalone loop reports contain no builds. An axis receipt, however,
+// must prove every slot from the actual backend tracks, not from planned names.
+fn equipment(raw: &Value) -> &'static str {
+    let Some(axis) = raw.get("axis") else {
+        return "unknown";
+    };
+    let Some(rows) = axis["builds"].as_array() else {
+        return "incomplete";
+    };
+    let present = |s: &Value| s.as_str().is_some_and(|id| !id.trim().is_empty());
+    if rows.len() == 4
+        && rows.iter().all(|r| {
+            present(&r["weapon"]["weaponSlug"])
+                && ["armor", "gloves", "accessory1", "accessory2"]
+                    .iter()
+                    .all(|slot| present(&r["gears"][*slot]["gearSlug"]))
+        })
+    {
+        "complete"
+    } else {
+        "incomplete"
+    }
+}
+
 fn parse(mut raw: Value) -> Result<Observation, Failure> {
     let search = raw.get("winner").is_some();
     if search {
@@ -82,6 +106,7 @@ fn parse(mut raw: Value) -> Result<Observation, Failure> {
     {
         return Err(invalid("unsupported schema, backend or frame rate"));
     }
+    let equipment = equipment(&raw);
     let r: Report = serde_json::from_value(raw).map_err(|e| invalid(&e.to_string()))?;
     if r.endaxis_data
         .as_ref()
@@ -145,7 +170,7 @@ fn parse(mut raw: Value) -> Result<Observation, Failure> {
     Ok(Observation {
         origin: json!({"backend":"endaxis","mode":"imported","legacy":legacy,
             "source":if search {"search.winner"} else {"loop"}, "enemyHp":r.enemy_hp,
-            "targetCheck":target_check, "endaxisData":r.endaxis_data}),
+            "targetCheck":target_check, "endaxisData":r.endaxis_data,"equipment":equipment}),
         fps: 30,
         period: r.period,
         rounds: r.rounds,

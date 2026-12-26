@@ -1,0 +1,32 @@
+# 锁定一件武器，按整队实测掉血比较其余装备。
+team 米米诺 黎风 管理员 余烬
+
+gear 米米诺
+  明日之星
+  auto
+gear 黎风 auto
+gear 管理员 auto
+gear 余烬 auto
+
+optimize damage
+
+expect
+  combos >= 2
+  inputs <= 15
+  switches <= 1
+  sp_delta >= 0
+  require-target-check
+
+rotation 905f
+  0f 黎风/战技
+  标记: 100f 米米诺/战技
+  标记+120f 余烬/战技
+
+  when 米米诺/连携.ready +30f..33f
+    米米诺/连携
+  after 米米诺/连携.hit +15f
+    管理员/连携
+
+  16s 米米诺/普攻 x5
+  21s 米米诺/普攻 x5
+  ? 余烬/连携 受击时择机发动

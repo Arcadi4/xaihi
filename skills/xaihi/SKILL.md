@@ -1,40 +1,33 @@
 ---
 name: xaihi
-description: 根据玩家干员、装备库存和操作偏好，使用 xaihi CLI 筛选队伍、配装、生成并验证终末地战斗轴，比较连携、增益、循环和操作余量。
+description: "为《明日方舟：终末地》按持有干员配队、比较武器与套装、编写战斗轴，定位连携失败和技力不足。用于玩家问「我能组什么队」「怎么排轴」或需要复查循环时。需要 xaihi CLI 和本地图鉴，连续回放另需本地 Endaxis。 Build teams, compare gear and diagnose broken combos in Arknights: Endfield rotations."
+license: MIT
 ---
 
-# xaihi 配队与排轴
+# xaihi · 终末地配队与排轴
 
-## 配队
+用玩家的语言回答。先给推荐、主控和操作顺序，再解释成立条件。区分技能描述、离线回放和游戏实测。
 
-先看玩家给出的条件。人数、持有、星级或禁用明确冲突时说明无解和最小改动。只提活动、没给规则时问活动名或词条原文。自拟规则直接用，未改动的机制按技能原文。
+## 先看玩家给了什么
 
-用 `xaihi data roster` 查本地图鉴。已有 `.xaip` 时可用 `xaihi --bundle 文件.xaip data roster`，不要混用 `--cache`。`data evidence` 仅供有包时查机制来源。缓存缺索引可试一次 `xaihi data refresh --offline`，不联网。
+- 持有、必带、禁用、人数或星级已明确冲突时，直接说明冲突和最小改动，无需查表。
+- 只说活动名、没给机制时，先问规则或词条原文。已给假设就按题设推演。
 
-| 玩家提供的范围 | 追加参数 |
-| --- | --- |
-| 明确几名干员 | `--include 甲,乙 --compact`，只看连携可加 `--combo-only` |
-| 星级加额外持有 | `--rarity 4,5 --include 甲,乙 --overview`，两者取并集 |
-| 没重报完整名单 | `--owned --overview`，没建档再问。后续查自有队员保留 `--owned` |
+## 配队只查本地图鉴
 
-- `--must 甲 --exclude 乙` 约束已有名单。同名只占一位。大名单按关键词初筛，再用 `--include 四人名单 --compact` 核对。截断只补缺失者。
-- 玩家要求记住时，首次给持有范围加 `--save-owned`，后续单用 `--add 甲` 或 `--remove 乙`。错字候选不算持有，影响选人或写入才确认。临时借人用明确名单查询，不改档。
-- 逐步核对资源、触发事件、手动施放、命中、消耗和得分。区分延迟或随机效果。日常默认零终结能量，优先生存、少切人。
-- 给四人、主控、起手、失误补救和代价。只有文字依据就标明未模拟和必要前提，别保证能连上、循环或满分。
+短名单直接执行，换成玩家的名字。默认返回技能、消耗、时间与联动来源。
 
-## 配装与导出
+```sh
+xaihi data roster --include 米米诺,黎风,管理员,余烬
+```
 
-`--include 四人名单 --gear-options 点剑` 同时列出所有适配武器和名称含“点剑”的装备。只传一个片段或 `all`。按库存与穿戴等级分配，未知时只给候选。
+- 大名单先用 `xaihi data roster --rarity 5 --include 管理员,洛茜 --overview`。只填玩家明确持有全员的星级，多项用逗号分隔，和点名取并集。用 `--must 名字` 和 `--exclude 名字` 处理限制。筛选后只再查入选者。
+- 没重报持有范围时用 `xaihi data roster --owned --overview`，后续保留 `--owned`。没建档再问。只有玩家要求时才用 `--save-owned`、`--add` 或 `--remove` 写入名单。
+- 查到技能就回答。仅在缺失时补查对应干员。核对触发事件、已有状态、同一目标和手动发动条件。关键词只表示提及，冷却时长不能证明循环成立。日常按零初始终结能量起手，给四人、主控、操作顺序及断轴补救，注明未模拟的部分。
+- 已有离线包可在 `data` 前加 `--bundle 文件.xaip`。找不到命令时，在源码仓库可用 `target/release/xaihi`。缺少 CLI 或图鉴时指出缺项并给出[安装步骤](https://github.com/Arcadi4/xaihi#quick-start)。查询不自动联网或安装依赖。
 
-`xaihi data roster --include 主控,甲,乙,丙 --step '主控/战技 起手' --step '甲/连携@择机 受击后' --tip '补救' --export team.html`
+## 需要配装、排轴、导出或验收时
 
-用真实姓名，动作选普攻、战技、连携或终结。常规步骤全部标秒（如 `战技@2.5`）或都不标，择机放最后。配装逐人加 `--loadout 干员/武器/护甲/护手/配件/配件`，空位用 `-`。交付 HTML 链接，结构化或转 Endaxis 用 JSON。
+按需读 [rotation.md](rotation.md) 或运行 `xaihi guide`。正式回放四人各需五件装备。按库存锁定玩家指定的装备，允许自由配装时才用 `auto`。`--owned` 只查干员。
 
-## 验证
-
-已有回执直接查摘要，按需加 `--min-combos N --max-inputs N --max-switches N --no-sp-loss --require-target-check`。看 `ok` 判定，目标证据未知时无法保证全程有效。
-
-- 战斗或搜索结果用 `xaihi review endaxis --report 文件 --pretty`。`damageCasts` 按产生伤害的动作计数。
-- 偏移样本用 `xaihi tolerance endaxis --report 文件 --pretty`。先看基线，用 `steps[].input` 确认动作。联合偏移每步独立取值，整组偏移逐轮重复，只对实测点下结论。
-
-要编辑、复跑或排循环，按需读 [rotation.md](rotation.md) 或运行 `xaihi guide`。只用可信本地 Endaxis 结算。旧 `.xai` 或合成实验见实验版 `xaihi lab-guide`。
+有可信本地后端时用 `xaihi run 文件.axis`，检查整轴结果和每条事件的匹配次数。只有静态编译时注明未验证。普通配队无需读高级指南、遍历目录或写文件。

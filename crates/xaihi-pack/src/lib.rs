@@ -1,6 +1,7 @@
 use std::fmt;
 
 pub mod branches;
+pub mod relations;
 pub mod xaip;
 
 #[cfg(feature = "lab")]

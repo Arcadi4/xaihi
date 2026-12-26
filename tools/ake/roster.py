@@ -44,7 +44,7 @@ def render(index, rarities, include, compact, must=frozenset(), exclude=frozense
     lines.append(f"SkillPatchTable 等级{index.get('rank', '?')} 各分支基础值，非整组冷却。")
     if overview:
         compact = True
-        lines.append("战技与终结仅列部分字面关键词，不代表可用。选定后用 --include 名单 --compact 查原文。")
+        lines.append("战技与终结仅列部分字面关键词，不代表可用。选定后用 --include 名单 核对技能。")
     lines.append("名单 " + "、".join(n + ("(必带)" if n in must else "") for n in groups))
     for name, variants in groups.items():
         lines.append(f"【{name}】")
@@ -72,7 +72,9 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--overview", action="store_true")
     mode.add_argument("--combo-only", action="store_true")
-    parser.add_argument("--compact", action="store_true")
+    detail = parser.add_mutually_exclusive_group()
+    detail.add_argument("--full", dest="compact", action="store_false")
+    detail.add_argument("--compact", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--cards", action="store_true")
     parser.add_argument("--sheet", action="store_true")
     args = parser.parse_args()

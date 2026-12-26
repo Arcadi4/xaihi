@@ -1,0 +1,16 @@
+{
+  "name": "xaihi",
+  "owner": {
+    "name": "Arcadi4"
+  },
+  "metadata": {
+    "description": "Community skills for Arknights: Endfield team building and rotation testing."
+  },
+  "plugins": [
+    {
+      "name": "xaihi",
+      "source": "./skills",
+      "description": "明日方舟：终末地配队与排轴。按持有干员组队、比较配装，逐轮定位断连动作。Build teams and test rotations in Arknights: Endfield. Requires the xaihi CLI and a local catalog. Replays also need Endaxis."
+    }
+  ]
+}

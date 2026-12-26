@@ -1,6 +1,7 @@
 """Versioned TableCfg and separately revisioned shared assets from AKEData."""
 import hashlib
 import json
+import math
 import os
 import re
 import tempfile
@@ -8,6 +9,10 @@ import subprocess
 from copy import deepcopy
 from pathlib import Path
 from urllib.parse import quote
+
+if "RELATION_TOML" not in globals():
+    from relations import relation_rules, facts, attach_timing
+    from timeline import timeline
 
 BASE = "https://data.akedata.wiki/"
 
@@ -99,19 +104,165 @@ TABLES = ("CharGrowthTable", "CharacterTable", "SkillPatchTable", "I18nTextTable
           "ItemTable", "WeaponBasicTable", "EquipTable", "EquipSuitTable")
 
 
-def branch_stats(patches, skill, rank):
+def rank_patch(patches, skill, rank):
     rows = [r for r in patches.get(skill, {}).get("SkillPatchDataBundle", [])
             if r.get("level") == rank and r.get("skillId") == skill]
-    if len(rows) != 1:
-        return None
-    return {k: rows[0].get(k) for k in ("coolDown", "costType", "costValue")}
+    return rows[0] if len(rows) == 1 else None
 
 
-def roster(growth, texts, patches=None, rank=None):
+def bindings(text, branches, *, bare=False):
+    """Resolve agreed display values, never execute upstream expressions."""
+    def value(patch, expression):
+        factors = []
+        for key in expression.removeprefix("1-").split("*"):
+            items = [v for v in (patch or {}).get("blackboard", []) if v.get("key") == key]
+            if len(items) != 1 or items[0].get("valueStr"):
+                return None
+            n = items[0].get("value")
+            if type(n) not in (int, float) or not math.isfinite(n):
+                return None
+            factors.append(n)
+        result = math.prod(factors)
+        return 1 - result if expression.startswith("1-") else result
+
+    result = {}
+    for token, key, fmt in re.findall(r"(\{(1-\w+|\w+(?:\*\w+)?) *(?::(0(?:\.0+)?%?))?\})", text):
+        if not fmt and not bare:
+            continue
+        values = {value(patch, key) for patch in branches}
+        if len(values) != 1 or None in values:
+            continue
+        n = values.pop()
+        if not math.isfinite(n):
+            continue
+        decimals = len(fmt.removesuffix("%").partition(".")[2])
+        unit = "%" if fmt.endswith("%") else "f"
+        result[token] = format(n, f".{decimals}{unit}" if fmt else ".7g")
+    return result
+
+
+def annotate(body, combo, values):
+    """Only split explicit boundaries. Keep target, negation and alternatives together."""
+    text = body["description"]
+    for token, value in values.items():
+        text = text.replace(token, value)
+    gaps = []
+    if not text:
+        gaps.append("说明缺失")
+    if "{" in text:
+        gaps.append("有未解析数值")
+    if "conditionId" in body and (not body["when"] or "{" in body["when"]):
+        gaps.append("分型需核对角色面板")
+    if combo:
+        match = re.match(r"([^。！？\n]+?)(?<!不)可以发动。", text)
+        if match:
+            body["trigger"] = match[1]
+            text = text[match.end():].strip()
+        else:
+            gaps.append("触发条件未识别")
+    # A list introduced by 随机开出 does not apply to the preceding effect.
+    effects = []
+    for line in text.splitlines():
+        if effects and "choices" in effects[-1] and re.match(r"^[^：。]+：.+", line):
+            effects[-1]["choices"].append(line)
+            continue
+        base, sep, choice = line.partition("，随机开出")
+        if sep and "以下" in choice and choice.endswith("："):
+            effects.extend([dict(text=base + "，"), dict(text="随机开出" + choice, choices=[])])
+        elif line:
+            effects.append(dict(text=line))
+    for effect in effects:
+        if "choices" in effect:
+            if len(effect["choices"]) < 2:
+                gaps.append("随机选项不完整")
+            if "概率" not in effect["text"]:
+                gaps.append("说明未列各选项概率")
+        for delay in re.finditer(r"延迟(?:(\d+(?:\.\d+)?)秒)?", effect["text"]):
+            if delay[1]:
+                effect.setdefault("delaysSeconds", []).append(float(delay[1]))
+            elif "说明未列具体延迟" not in gaps:
+                gaps.append("说明未列具体延迟")
+    body["effects"] = effects
+    return gaps
+
+
+def roster(growth, texts, patches=None, rank=None, rules=None):
     """Compact local descriptions for team selection. Keep unresolved placeholders."""
+    rules = rules or relation_rules()
+
+    def raw(ref):
+        return (ref.get("text") or texts.get(str(ref.get("id")), "")) if ref else ""
+
     def label(ref):
-        text = ref["text"] or texts.get(str(ref["id"]), "")
-        return re.sub(r"<[^>]+>", "", text).strip()
+        return re.sub(r"<[^>]+>", "", raw(ref)).strip()
+
+    def description(ref):
+        # Offsets refer to UTF-8 bytes of the original, unexpanded plain text.
+        # Ignore unfamiliar markup rather than guessing a term's scope.
+        plain = label(ref)
+        terms, parts = [], []
+        end = offset = 0
+        rich = raw(ref).strip()
+        for match in re.finditer(r"<([#@]ba\.\w+)>([^<>]+)</>", rich):
+            tag, word = match.groups()
+            prefix = rich[end:match.start()]
+            offset += len(prefix.encode())
+            terms.append(dict(offset=offset, tag=tag, text=word))
+            offset += len(word.encode())
+            parts.extend((prefix, word))
+            end = match.end()
+        if "".join(parts) + rich[end:] != plain:
+            terms = []
+        return dict(description=plain, terms=terms)
+
+    def skill(group):
+        ids = group["skillIdList"]
+        base = description(group["desc"])
+        branches = [rank_patch(patches or {}, key, rank) for key in ids]
+        modes = []
+        for key, condition in group.items():
+            if not condition or not re.fullmatch(r"conditionId\d+", key):
+                continue
+            suffix = key.removeprefix("conditionId")
+            when = label(group.get("conditionDesc" + suffix))
+            modes.append(dict(conditionId=condition, name=label(group.get("conditionName" + suffix)),
+                              when=when.removeprefix("/*").removesuffix("*/"),
+                              **description(group.get("conditionPostDesc" + suffix))))
+        # Keep the upstream caption, units, branch and condition together.
+        stats = []
+        for patch in branches:
+            if patch is None:
+                stats.append(None)
+                continue
+            stat = {k: patch.get(k) for k in ("coolDown", "costType", "costValue")}
+            stat["parameters"] = [
+                dict(name=label(item["name"]), value=item["desc"],
+                     conditionId=item.get("conditionId", ""))
+                for item in patch.get("subDescDataList", [])]
+            stats.append(stat)
+        text = "\n".join([base["description"], *(m["description"] for m in modes)])
+        values = bindings(text, branches)
+        combo = group["skillGroupType"] == 3
+        gaps = []
+        if not ids:
+            gaps.append("技能 ID 缺失")
+        if any(not st or any(st[k] is None for k in ("coolDown", "costType", "costValue"))
+               for st in stats):
+            gaps.append("分支数值缺失")
+        if base["description"] or not modes:
+            gaps.extend(annotate(base, combo, values))
+        for mode in modes:
+            issues = annotate(mode, combo and not base["description"], values)
+            gaps.extend(f"[{mode['name']}] {issue}" for issue in issues)
+        item = dict(name=label(group["name"]), **base, type=group["skillGroupType"],
+                    ids=ids, stats=stats, modes=modes, bindings=values, gaps=gaps)
+        if item["type"] in (1, 2, 3):
+            sections = [base] if base["description"] or not modes else []
+            item["facts"] = [facts(body, item, rules, combo and (body is base or not base["description"]))
+                             for body in sections + modes]
+            if any("trigger" in f and not f["events"] for f in item["facts"]):
+                gaps.append("连携条件仅有原文，关联待核对")
+        return item
 
     result = {}
     for key, row in growth.items():
@@ -121,14 +272,11 @@ def roster(growth, texts, patches=None, rank=None):
             "charTypeId": row["charTypeId"],
             "profession": row["profession"],
             "weaponType": row["weaponType"],
-            "skills": [
-                {"name": label(group["name"]), "description": label(group["desc"]),
-                 "type": group["skillGroupType"], "ids": group["skillIdList"],
-                 "stats": [branch_stats(patches or {}, skill, rank)
-                           for skill in group["skillIdList"]]}
-                for group in row["skillGroupMap"].values()
-            ],
+            "skills": [skill(group) for group in row["skillGroupMap"].values()],
         }
+    unused = rules["entries"].keys() - rules["used"]
+    if unused:
+        raise ValueError(f"unmatched mechanism facts: {sorted(unused)}")
     return result
 
 
@@ -173,12 +321,56 @@ def resolve_profile(profile, growth):
     return mapping, pack
 
 
+def read_tables(source):
+    return {table: source.read(table + ".json") for table in TABLES}
+
+
+def gear_catalog(inputs):
+    """Same versioned gear evidence for the cache and XAIP. Never choose a player's build."""
+    def label(ref):
+        raw = ref.get("text") or inputs["I18nTextTable_CN"].get(str(ref.get("id")), "")
+        return re.sub(r"<[^>]+>", "", raw).strip()
+
+    def passive(key, level=None):
+        patches = inputs["SkillPatchTable"]
+        levels = {}
+        for p in patches.get(key, {}).get("SkillPatchDataBundle", []):
+            rank = p.get("level")
+            if level is not None and rank != level:
+                continue
+            if rank_patch(patches, key, rank) is not p:
+                raise ValueError(f"invalid passive rank {key} {rank}")
+            text = label(p.get("description", {}))
+            for token, value in bindings(text, [p], bare=True).items():
+                text = text.replace(token, value)
+            levels[str(rank)] = dict(name=label(p.get("skillName", {})), text=text)
+        return dict(id=key, levels=levels)
+
+    gear = {}
+    for table in ("WeaponBasicTable", "EquipTable"):
+        for key, item in inputs[table].items():
+            if key not in inputs["ItemTable"] or item.get("isStoryWeapon"):
+                continue
+            attrs = item.get("displayAttrModifiers", [])
+            weapons = item.get("weaponSkillList", [])
+            traits = weapons or [v["packAttrType"] for v in attrs if v.get("packAttrType")]
+            suit_id = item.get("suitID")
+            suit = inputs["EquipSuitTable"].get(suit_id, {})
+            bonuses = [dict(id=suit_id, name=label(b["suitName"]), count=b["equipCnt"],
+                            rank=b["skillLv"], skill=passive(b["skillID"], b["skillLv"]))
+                       for b in suit.get("list", [])]
+            modifiers = [{k: m[k] for k in ("packAttrType", "attrType", "attrValue", "modifierType", "compositeAttr") if k in m}
+                         for m in [item.get("displayBaseAttrModifier"), *attrs] if m]
+            gear[key] = dict(id=key, name=label(inputs["ItemTable"][key]["name"]),
+                             traits=" / ".join(traits), weapon=item.get("weaponType"),
+                             part=item.get("partType"), level=item.get("minWearLv"),
+                             facts=dict(skills=[passive(k) for k in weapons], modifiers=modifiers,
+                                        suit=suit_id or None, bonuses=bonuses))
+    return gear
+
+
 def refresh(source, profile):
-    inputs = {}
-    for table in TABLES:
-        data = source.read(table + ".json")
-        if table in ("CharGrowthTable", "I18nTextTable_CN", "SkillPatchTable", "ItemTable", "WeaponBasicTable", "EquipTable"):
-            inputs[table] = data
+    inputs = read_tables(source)
     profile, _ = resolve_profile(profile, inputs["CharGrowthTable"])
     for spec in profile["operators"].values():
         for code in GROUP:
@@ -187,18 +379,21 @@ def refresh(source, profile):
         for buff in spec.get("buffs", []):
             source.read(f"BuffData/{buff}.json", asset=True)
     local = dict(version=source.version, rank=profile["rank"], operators=roster(
-        inputs["CharGrowthTable"], inputs["I18nTextTable_CN"], inputs["SkillPatchTable"], profile["rank"]))
-    local["gear"] = []
-    for table in ("WeaponBasicTable", "EquipTable"):
-        for key, item in inputs[table].items():
-            if key not in inputs["ItemTable"] or item.get("isStoryWeapon"):
-                continue
-            ref = inputs["ItemTable"][key]["name"]
-            name = ref["text"] or inputs["I18nTextTable_CN"][str(ref["id"])]
-            traits = item.get("weaponSkillList", []) or [
-                mod["packAttrType"] for mod in item.get("displayAttrModifiers", []) if mod.get("packAttrType")]
-            local["gear"].append(dict(id=key, name=name, traits=" / ".join(traits), weapon=item.get("weaponType"),
-                                      part=item.get("partType"), level=item.get("minWearLv")))
+        inputs["CharGrowthTable"], inputs["I18nTextTable_CN"], inputs["SkillPatchTable"], profile["rank"],
+        relation_rules(source.cache, source.version, profile["rank"])))
+    def cached_events(key):
+        asset = f"SkillData/{key}.json"
+        if asset not in source.assets["files"]:
+            return None
+        raw = source.read(asset, asset=True, cached_only=True)
+        if raw is None:
+            return None
+        if raw.get("skillId") != key:
+            raise ValueError(f"asset ID mismatch: {asset}")
+        return timeline(raw.get("actionGroupData", {}).get("timelineActions", []))[0]
+
+    attach_timing(local["operators"], cached_events, source.revision)
+    local["gear"] = list(gear_catalog(inputs).values())
     encoded = json.dumps(local, ensure_ascii=False, indent=2).encode()
     source.commit()
     save(source.cache / "roster.json", encoded)

@@ -25,6 +25,8 @@ target/lab/release/xaihi --bundle target/dev.xaip diff --old fixtures/axis/chain
 
 使用 --bundle 时不能同时指定 --pack-dir 或名单的 --cache。未传 --bundle 时保留旧的目录与 Python 查询入口。原始 .xai 文法及错误定位保持不变。diff 的两条轴必须选择同一 pack_id，共享一次载入。
 
+读队伍关联时，CLI 只在当前筛选范围内匹配 `catalog` 中 `roster` 的技能事实。预生成的五种卡片与表结构不变。旧包仍可查文字，缺少事实时显式 `--links` 会说明需要重建。见[新增干员和补充规则](team-links.md)。
+
 ## 文件约定
 
 SQLite application_id 为 0x58414950，user_version 为 1。未知版本直接报错。文件标识和结构检查不能证明来源可信。
@@ -64,6 +66,8 @@ python3 tools/bench_formats.py /path/to/previous/xaihi --runs 61
 
 ## 技能时间轴与 Buff 证据
 
+普攻组的可选字段 `basicSequence` 保存共享资源版本、各段技能 ID、累计帧偏移和可用的下一段窗口。构建时只追踪组内唯一的 Attack 缓存映射，并与同一目标的 AllowNextSkillAction 求交。缺失资源、分叉、附带主控或护卫条件、空交集或循环都会停止扩展。旧包可继续使用显式分段写法。候选帧仍需[回放验收](rotation-compiler.md#用事件安排动作)。
+
 新版 AKEData 导入器在 catalog 中增加可选的 mechanics 记录。旧快照仍可模拟，缺少证据时查询会报错。默认只核对本地已经存在的额外资产，不为审计下载文件。原有参考包的必需输入仍须齐全。
 
 ```sh
@@ -99,3 +103,7 @@ python3 -B tools/ake/check_branches.py "$bundle"
 先用不带 --facts 的查询确认该版本的分支编号和输入名。编号是时间轴数组下标和动作下标，用冒号分隔。Owner、Source 分别表示所属者、动作来源是否主控，不会自动互推。counts 使用当前分支筛选后的实体数，不能直接套用场上总人数。values 提供本次假设的黑板变量。浮点比较使用 f64，Equals 按数值精确相等处理，尚未校准客户端精度。
 
 预览只判断当前分支。输入对整个查询有效，不随时间变化。结果中的 true 或 false 对应成功臂或失败臂，actions 列出该臂直接启用的动作类型。空列表表示该臂没有直接启用的动作。null 表示缺输入或未支持，不选任一臂。预览不会执行子动作、模拟状态变化或保证该分支实际可达。
+
+## 装备词条
+
+新版包在 catalog 增加 gear 记录，来源与缓存相同，包含显示属性、按等级解析的武器被动、套装 ID 和件数条件。只在配装或编译时加载。旧包继续支持已有槽位查询，缺少被动证据时需重建。导出的配队单只保存装备引用，实际养成以战斗后端为准。详见[编译和回放](rotation-compiler.md)。

@@ -1,0 +1,22 @@
+{
+  "name": "xaihi",
+  "description": "明日方舟：终末地配队与排轴。按持有干员组队、比较配装，逐轮定位断连动作。Build teams and test rotations in Arknights: Endfield. Requires the xaihi CLI and a local catalog. Replays also need Endaxis.",
+  "skills": [
+    "./xaihi"
+  ],
+  "version": "0.1.0",
+  "homepage": "https://github.com/Arcadi4/xaihi",
+  "license": "MIT",
+  "keywords": [
+    "arknights-endfield",
+    "endfield",
+    "team-building",
+    "rotations",
+    "终末地"
+  ],
+  "author": {
+    "name": "Arcadi4",
+    "url": "https://github.com/Arcadi4/xaihi"
+  },
+  "repository": "https://github.com/Arcadi4/xaihi"
+}

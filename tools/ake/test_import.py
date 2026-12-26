@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from convert import bind, encode, patch_at, single_segment
-from source import branch_stats, roster, select, Source, resolve_profile
+from source import rank_patch, roster, select, Source, resolve_profile
 
 
 class ImportTest(unittest.TestCase):
@@ -24,7 +24,7 @@ class ImportTest(unittest.TestCase):
         from import_ake import build
         from source import catalog_profile
         from unittest.mock import Mock
-        source = Mock(version="v2", revision="r", used={}, assets={"files": {}})
+        source = Mock(cache=self.cache, version="v2", revision="r", used={}, assets={"files": {}})
         source.read.return_value = {}
         with patch("import_ake.convert", side_effect=AssertionError("unexpected simulation")):
             _, report, pack, _ = build(source, catalog_profile(), None)
@@ -37,11 +37,11 @@ class ImportTest(unittest.TestCase):
         row = dict(skillId="s", level=9, coolDown=15, costType=1, costValue=50)
         rows = [row, dict(row, level=8), dict(row, skillId="t")]
         table = {"s": {"SkillPatchDataBundle": rows}}
-        self.assertEqual(branch_stats(table, "s", 9)["coolDown"], 15)
-        self.assertIsNone(branch_stats(table, "s", 10))
-        self.assertIsNone(branch_stats(table, "missing", 9))
+        self.assertEqual(rank_patch(table, "s", 9)["coolDown"], 15)
+        self.assertIsNone(rank_patch(table, "s", 10))
+        self.assertIsNone(rank_patch(table, "missing", 9))
         rows.append(row)
-        self.assertIsNone(branch_stats(table, "s", 9))
+        self.assertIsNone(rank_patch(table, "s", 9))
 
     def test_roster_resolves_long_ids_without_inventing_missing_text(self):
         name = dict(id=7201533996830628902, text="")
@@ -148,3 +148,65 @@ class ImportTest(unittest.TestCase):
         patches = {"s": {"SkillPatchDataBundle": [dict(skillId="s", level=1)]}}
         with self.assertRaises(ValueError):
             patch_at(patches, "s", 9)
+
+    def test_placeholder_needs_consensus_and_unique_keys(self):
+        from source import bindings
+        text = "{limit:0%},{delay:0.0},{count:0},{other:unknown}"
+        row = dict(blackboard=[dict(key="limit", value=0.6000000238418579),
+                               dict(key="delay", value=0.30000001192092896),
+                               dict(key="count", value=3)])
+        self.assertEqual(bindings(text, [row, row]),
+                         {"{limit:0%}": "60%", "{delay:0.0}": "0.3", "{count:0}": "3"})
+        for bad in [None, {}, dict(blackboard=[dict(key="count", value=4)]),
+                    dict(blackboard=[dict(key="count", value=3, valueStr="dynamic")]),
+                    dict(blackboard=[dict(key="count", value=3)] * 2)]:
+            self.assertEqual(bindings(text, [row, bad]), {})
+        self.assertEqual(bindings(text, []), {})
+
+
+class WordingTests(unittest.TestCase):
+    def combo(self, text):
+        from source import annotate
+        body = dict(description=text)
+        gaps = annotate(body, True, {})
+        self.assertEqual(body["description"], text)
+        return body, gaps
+
+    def test_preserve_negation_same_target_and_all_alternatives(self):
+        for condition in ("主控干员对处于标记或导电状态的目标进行重击后",
+                          "当主控干员对不处于标记状态的敌人造成重击时",
+                          "当有敌人进入导电状态或导电状态被消耗后",
+                          "当身上黏附有道具的敌人进入冻结或定身状态时",
+                          "在拥有至少一枚令牌的情况下，有敌人受到伤害或进入失衡时",
+                          "当敌人蓄力，或主控干员受到攻击后生命值低于40%"):
+            body, gaps = self.combo(condition + "可以发动。")
+            self.assertEqual(body["trigger"], condition)
+            self.assertFalse(gaps)
+
+    def test_missing_condition_or_placeholder_stays_unknown(self):
+        for text in ("", "未给触发条件。", "未命中不可以发动。", "受到攻击后自动发动。"):
+            body, gaps = self.combo(text)
+            self.assertNotIn("trigger", body)
+            self.assertIn("触发条件未识别", gaps)
+        body, gaps = self.combo("达到{n:0}层时可以发动。")
+        self.assertIn("{n:0}", body["trigger"])
+        self.assertIn("有未解析数值", gaps)
+
+    def test_only_explicit_list_is_random_and_delay_is_unknown(self):
+        body, gaps = self.combo("受到攻击后可以发动。短暂延迟后治疗周围友方，随机开出一个以下物品：\n"
+                                "甲：伤害。\n乙：治疗自身。\n属性提高治疗量。")
+        base, random, note = body["effects"]
+        self.assertEqual(base, {"text": "短暂延迟后治疗周围友方，"})
+        self.assertEqual(random["choices"], ["甲：伤害。", "乙：治疗自身。"])
+        self.assertEqual(note["text"], "属性提高治疗量。")
+        self.assertIn("说明未列各选项概率", gaps)
+        self.assertIn("说明未列具体延迟", gaps)
+        _, gaps = self.combo("受击后可以发动。延迟开启，随机开出以下物品：\n甲：恢复。")
+        self.assertIn("随机选项不完整", gaps)
+
+    def test_hit_miss_chance_and_delay_keep_local_wording(self):
+        text = ("丢出物品，命中敌人后恢复技力，之后物品随机落下。未命中敌人时，消耗标记。"
+                "恢复技力，有一定概率额外恢复。物品延迟1.5秒后爆炸。")
+        body, gaps = self.combo("敌人失衡后可以发动。" + text)
+        self.assertEqual(body["effects"], [dict(text=text, delaysSeconds=[1.5])])
+        self.assertFalse(gaps)
