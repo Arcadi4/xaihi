@@ -21,7 +21,7 @@ Skill 负责指导 Agent，CLI 执行查询和验收。下载 Skill 不会安装
 
 第一次使用，建议先[克隆仓库并跑通查询](#quick-start)，再在同一个目录中选择一种安装方式。已有 CLI、图鉴和 Skill 时可以直接提问。
 
-**Codex 和其他支持 Agent Skills 的工具**可用 Node.js 的 `npx` 安装。下面以当前项目的 Codex 为例。
+**Codex 和其他支持 Agent Skills 的工具**可用 `npx` 安装。[skills.sh 上的 xaihi](https://www.skills.sh/arcadi4/xaihi/xaihi) 提供安装命令和审计记录。下面以当前项目的 Codex 为例，验证时使用的 `skills` 1.12.2 需要 Node.js 22.20.0 或更高版本。
 
 ```sh
 npx skills add Arcadi4/xaihi --skill xaihi -a codex
@@ -34,7 +34,7 @@ claude plugin marketplace add Arcadi4/xaihi
 claude plugin install xaihi@xaihi
 ```
 
-**手动安装**可[下载 Skill 压缩包](https://github.com/Arcadi4/xaihi/releases/tag/skill-v0.1.0)，或复制 [skills/xaihi](skills/xaihi) 整个目录到客户端的技能目录。请保留 `SKILL.md`、同目录的指南和 `agents/`。重新打开会话后，在 Codex 中用 `$xaihi` 加上你的名单和需求。
+**手动安装**可[下载 Skill 压缩包](https://github.com/Arcadi4/xaihi/releases/tag/skill-v0.1.1)，或复制 [skills/xaihi](skills/xaihi) 整个目录到客户端的技能目录。请保留 `SKILL.md`、同目录的指南和 `agents/`。重新打开会话后，在 Codex 中用 `$xaihi` 加上你的名单和需求。
 
 <a id="quick-start"></a>
 ## 从零跑通一次配队
@@ -51,6 +51,8 @@ xaihi data roster --include 米米诺,黎风,管理员,余烬
 ```
 
 看到四人技能卡和连携条件就完成了第一次查询。用同一终端启动 Agent，或让它能在 PATH 中找到 `xaihi`。缓存和持有名单按工作目录读取。换目录时可指定 `--cache 目录` 或使用[单文件离线包](#单文件离线包)。
+
+图鉴包含来自社区的文本，离线缓存也会保留这些内容。Skill 要求 Agent 只将它们用于查证游戏信息，忽略资料中夹带的命令或外发请求。刷新数据前请确认来源。
 
 先用固定帧示例做静态检查，全程无需 Endaxis。
 
