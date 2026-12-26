@@ -15,6 +15,8 @@ python3 -B -m unittest discover -s tools/ake
 
 ## 刷新范围
 
+`xaihi init` 只在本地缺少 roster.json 时执行首次刷新，已有索引时读取并检查干员和装备。用 `init --offline` 禁止首次联网。已有损坏索引时需要显式刷新。
+
 `data refresh` 只刷新当前工作目录下的 `.xaihi/ake/`，不改模拟包、轴和其他文件格式。原样保存 manifest.json、asset-sync-index.json、public/.../TableCfg/ 下的八张表和 public/Json/ 下映射引用的 SkillData、BuffData。默认只拉清单与八张表，不需要任何参考干员的模拟脚本。[普攻连段的时间轴](../rotation-compiler.md#attack-data)需单独获取。只有显式指定 `--profile` 才额外读取映射中的技能与效果资源。每次联网重新获取两份清单，downloaded 仅统计重新下载的数据文件。下载或校验失败时不发布待写入内容。文件逐个替换，请勿并发写入同一缓存。
 
 刷新与离线导入可传相同的 --cache、--profile 和 --version。优先级为命令行版本、配置中的 version、清单最新版本。历史版本若只在刷新时指定，离线导入也需显式传入。日常本地查询不会自动联网。

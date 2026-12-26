@@ -4,7 +4,7 @@
 
 *An Agent Skill and local CLI for Arknights: Endfield. Build a team from your roster, compare loadouts and trace a failed combo to the exact input.*
 
-[安装 Skill](#install-skill) · [运行示例](#quick-start) · [轴语法](docs/rotation-compiler.md) · [回放环境](tools/endaxis/README.md) · [数据来源](docs/data/akedata.md)
+[下载便携版](#quick-start) · [单独安装 Skill](#install-skill) · [从源码构建](#from-source) · [轴语法](docs/rotation-compiler.md) · [回放环境](tools/endaxis/README.md) · [数据来源](docs/data/akedata.md)
 
 > 我有米米诺、黎风、管理员和余烬。想少切人，米米诺固定用明日之星。帮我排一轮，说明两次连携分别等什么条件。
 
@@ -14,12 +14,32 @@
 | 编写操作轴 | 同上 | 按键顺序、装备槽位和静态报错行 |
 | 比较配装、检查循环 | 另需 Bun 和可信的本地 Endaxis | 每轮是否开窗、实际起手、断轴位置和技力变化 |
 
-Skill 负责指导 Agent，CLI 执行查询和验收。下载 Skill 不会安装 CLI，也不含游戏数据或战斗引擎。普通查询离线运行。回放属于模拟，游戏内表现仍需实测。
+Skill 负责指导 Agent，CLI 执行查询和验收。便携版已包含两者，单独下载 Skill 时需要另备 CLI。普通查询离线运行。回放属于模拟，游戏内表现仍需实测。
+
+<a id="quick-start"></a>
+## 下载便携版
+
+[打开 v0.2.0 下载页](https://github.com/Arcadi4/xaihi/releases/tag/v0.2.0)，选下表对应的文件，**完整解压到可写目录**。便携版内置数据工具和项目级 Codex Skill，无需安装 Rust、Python 或 Node.js。
+
+| 电脑 | 文件名结尾 | 在解压目录启动 |
+| --- | --- | --- |
+| Windows x64 | `windows-x86_64.zip` | 双击 `start.cmd` |
+| Mac（Apple 芯片） | `macos-aarch64.tar.gz` | 打开 `start.command` |
+| Mac（Intel） | `macos-x86_64.tar.gz` | 打开 `start.command` |
+| Linux x64 或 ARM64 | `linux-x86_64.tar.gz` 或 `linux-aarch64.tar.gz` | 执行 `./start.command` |
+
+启动脚本只在解压目录执行 `./xaihi init`。第一次使用系统 curl 从 AKEData 下载约 57 MiB 公开数据。看到「图鉴已就绪」后，用 Codex 打开整个目录，试试下面这句话。
+
+> $xaihi 我有米米诺、黎风、管理员和余烬。请排一轮少切人的轴，说明连携触发条件，导出 plan.html。
+
+请保留 `libexec/`、`tools/` 和隐藏的 `.agents/`。重复启动会检查现有索引，不联网、不改持有名单。需要更新时运行 `./xaihi data refresh`。已有原表但缺索引时可用 `./xaihi init --offline`。PowerShell 中把 `./xaihi` 写成 `.\xaihi.exe`。
+
+发行包未经 Apple 公证或 Windows 代码签名。可用发布页的 `SHA256SUMS` 校验文件。系统拦截时可选[从源码构建](#from-source)。[包内说明](tools/dist/START.md)包含离线查询、生成计划和升级方法。实际回放另需 Bun 和可信的 [Endaxis 环境](tools/endaxis/README.md)。
 
 <a id="install-skill"></a>
-## 安装 Skill
+## 单独安装 Skill
 
-第一次使用，建议先[克隆仓库并跑通查询](#quick-start)，再在同一个目录中选择一种安装方式。已有 CLI、图鉴和 Skill 时可以直接提问。
+用便携版的 Codex 用户可以跳过本节。其他客户端请在能找到 xaihi CLI 和图鉴的项目中选择一种安装方式。使用便携版目录时，可告诉 Agent 使用 `./xaihi`。
 
 **Codex 和其他支持 Agent Skills 的工具**可用 `npx` 安装。[skills.sh 上的 xaihi](https://www.skills.sh/arcadi4/xaihi/xaihi) 提供安装命令和审计记录。下面以当前项目的 Codex 为例，验证时使用的 `skills` 1.12.2 需要 Node.js 22.20.0 或更高版本。
 
@@ -36,8 +56,8 @@ claude plugin install xaihi@xaihi
 
 **手动安装**可[下载 Skill 压缩包](https://github.com/Arcadi4/xaihi/releases/tag/skill-v0.1.1)，或复制 [skills/xaihi](skills/xaihi) 整个目录到客户端的技能目录。请保留 `SKILL.md`、同目录的指南和 `agents/`。重新打开会话后，在 Codex 中用 `$xaihi` 加上你的名单和需求。
 
-<a id="quick-start"></a>
-## 从零跑通一次配队
+<a id="from-source"></a>
+## 从源码构建并跑通一次配队
 
 下面是 Bash 示例。准备 Git、Rust 和 Cargo（本仓库用 Rust 1.100 验证）、Python 3.11+ 和 curl。首次刷新从 AKEData 下载公开表格，在当前目录生成 `.xaihi/ake/`。如果已经克隆仓库，直接从构建命令开始。
 
@@ -46,7 +66,7 @@ git clone https://github.com/Arcadi4/xaihi.git
 cd xaihi
 cargo build --release --locked -p xaihi-cli
 export PATH="$PWD/target/release:$PATH"
-xaihi data refresh
+xaihi init
 xaihi data roster --include 米米诺,黎风,管理员,余烬
 ```
 
@@ -64,7 +84,7 @@ xaihi compile fixtures/rotation/mimino.axis --emit plan.html
 
 ## 像写代码一样排轴
 
-将队伍、装备、动作和每轮要求放进一份 UTF-8 的 [源文件](fixtures/rotation/mimino.axis)。编译器会检查时间、分支、槽位和候选前置来源。也可以参考[事件轴](fixtures/rotation/tactics.axis)，用锚点和 `普攻 x5` 排序，用 `when` 等开窗、`after` 等命中。回放只在指定的偏移范围内找解，并逐轮复查。
+便携版请把下文的 `target/release/xaihi` 换成 `./xaihi`。将队伍、装备、动作和每轮要求放进一份 UTF-8 的 [源文件](fixtures/rotation/mimino.axis)。编译器会检查时间、分支、槽位和候选前置来源。也可以参考[事件轴](fixtures/rotation/tactics.axis)，用锚点和 `普攻 x5` 排序，用 `when` 等开窗、`after` 等命中。回放只在指定的偏移范围内找解，并逐轮复查。
 
 [基础刷新只下载表格](docs/data/akedata.md)。带 `普攻 x5` 的示例还需要[五段普攻时间轴](docs/rotation-compiler.md#attack-data)，缺失时会提示 `E_CHAIN`。
 
@@ -72,7 +92,9 @@ xaihi compile fixtures/rotation/mimino.axis --emit plan.html
 target/release/xaihi data gear 明日之星 点剑战术手套 --rank 1
 target/release/xaihi compile fixtures/rotation/mimino.axis
 
-# 先准备米米诺的分段数据，并设置 ENDAXIS 为已构建的可信源码目录
+# 单独联网补齐两份进阶示例的五段普攻数据
+target/release/xaihi data refresh --profile fixtures/rotation/attacks.toml
+# 设置 ENDAXIS 为已构建的可信源码目录
 target/release/xaihi run fixtures/rotation/auto.axis \
   --source "$ENDAXIS" --cycles 18 --hp 10000000 --lock chosen.axis --report battle.json
 ```
@@ -169,6 +191,8 @@ xaihi data roster --owned --include 米米诺,黎风,管理员,余烬 \
 需要配装或排轴时，Agent 按需读取[详细指南](skills/xaihi/rotation.md)。只分发入口文件时，配套 CLI 的 `xaihi guide` 也能离线打印全文。
 
 ## 开发与兼容
+
+[便携版工作流](.github/workflows/portable.yml)手动触发。每个平台在原生环境中构建，用合成数据离线测试解压包，产物经复核后单独发布。
 
 | 模块 | 责任 |
 | --- | --- |

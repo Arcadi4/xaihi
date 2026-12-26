@@ -1,5 +1,11 @@
 # 更新记录
 
+## 0.2.0 · 2026-12-26
+
+- **便携版**　[下载](https://github.com/Arcadi4/xaihi/releases/tag/v0.2.0)后完整解压，启动脚本用 `xaihi init` 准备本地图鉴。内置项目级 Codex Skill 和数据运行环境。已有图鉴时保持离线，保留玩家名单。
+- **排轴与验收**　用 `compile` 检查 [.axis 文件](docs/rotation-compiler.md)，用 `run` 在受信任的本地 Endaxis 下选择配装，逐轮核对 `when` 和 `after`。正式验收要求四名干员共二十个装备槽齐全。
+- **图鉴**　配队查询能指出连携来源和前提缺口。用 `xaihi data refresh --profile fixtures/rotation/attacks.toml` 按需补齐进阶示例所用的五段普攻数据。游戏数据、Bun 和 Endaxis 均需另行准备。
+
 ## 0.1.0 · 2026-12-26
 
 首个公开里程碑。Agent 可以从玩家持有名单出发，选择队伍与配装，导出技能时间轴，再用战斗回执检查连携顺序、循环资源和操作余量。

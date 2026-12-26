@@ -19,20 +19,14 @@ target/release/xaihi compile "$axis" --emit plan.html
 <a id="attack-data"></a>
 ## 给普攻连段补充时间轴
 
-首次 `data refresh` 只取基础表格，可以直接编译 [mimino.axis](../fixtures/rotation/mimino.axis)。[auto.axis](../fixtures/rotation/auto.axis) 和 [tactics.axis](../fixtures/rotation/tactics.axis) 使用了 `米米诺/普攻 x5`，还需要对应的 SkillData。遇到 `E_CHAIN` 且提示缺段时，从仓库根目录执行下面的命令。第一条会联网获取指定技能及引用的数据，在本机生成 XAIP。第二条离线重建缓存，使普通 `compile` 和 `run` 也能读到新数据。
+首次 `data refresh` 只取基础表格，可以直接编译 [mimino.axis](../fixtures/rotation/mimino.axis)。[auto.axis](../fixtures/rotation/auto.axis) 和 [tactics.axis](../fixtures/rotation/tactics.axis) 使用了 `米米诺/普攻 x5`，还需要对应的 SkillData。遇到 `E_CHAIN` 且提示缺段时，可以用[示例配置](../fixtures/rotation/attacks.toml)联网补齐这五段并重建索引。下面命令适用于便携版，在源码目录请把 `./xaihi` 换成 `target/release/xaihi`。
 
 ```sh
-python3 -B tools/ake/import_ake.py \
-  --asset skill/chr_0039_mimino_attack1 \
-  --asset skill/chr_0039_mimino_attack2 \
-  --asset skill/chr_0039_mimino_attack3 \
-  --asset skill/chr_0039_mimino_attack4 \
-  --asset skill/chr_0039_mimino_attack5
-target/release/xaihi data refresh --offline
-target/release/xaihi compile fixtures/rotation/auto.axis
+./xaihi data refresh --profile fixtures/rotation/attacks.toml
+./xaihi compile fixtures/rotation/auto.axis
 ```
 
-用其他干员时，先通过 `data roster --include 名字 --full` 查看技能 ID，再替换上面的参数。需要全图鉴时可选择 [--all-assets](xaip.md)，请求量明显更大。已有匹配版本的完整 XAIP 可直接用 `--bundle 文件.xaip`，无需再刷新。
+用其他干员时，先通过 `data roster --include 名字 --full` 查看技能 ID，复制该配置并替换干员及技能 ID。需要全图鉴时可选择 [--all-assets](xaip.md)，请求量明显更大。已有匹配版本的完整 XAIP 可直接用 `--bundle 文件.xaip`，无需再刷新。
 
 ## 正式验收与自动配装
 

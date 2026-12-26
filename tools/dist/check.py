@@ -60,6 +60,14 @@ def check(archive):
         index = root / ".xaihi/ake/roster.json"
         previous = index.stat().st_mtime_ns
         assert "图鉴已就绪" in run("init")
+        # Launch from outside the workspace, as a desktop file manager may do.
+        if os.name == "nt":
+            launcher = [os.environ["COMSPEC"], "/d", "/c", str(root / "start.cmd")]
+        else:
+            launcher = [root / "start.command"]
+        started = subprocess.run(launcher, input=b"\n", cwd=tmp, capture_output=True, timeout=30)
+        assert started.returncode == 0 and "图鉴已就绪".encode() in started.stdout, started
+        assert not (Path(tmp) / ".xaihi").exists()
         assert previous == index.stat().st_mtime_ns and owned.read_bytes().strip().decode() == "甲"
         assert "甲" in run("data", "roster", "--owned", "--names")
         assert "乙" in run("data", "roster", "--include", "甲,乙,丙,丁")
