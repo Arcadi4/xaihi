@@ -1,6 +1,6 @@
 //! Resource totals from the same events used by explain. Include the initial
 //! balance and every change, even when a cost and gain share a frame.
-use xaihi_core::{EventKind, ResourceScope, SimInput, SLOT_COUNT};
+use xaihi_lab::{EventKind, ResourceScope, SLOT_COUNT, SimInput};
 
 pub(super) struct Resources {
     pub sp: Balance,

@@ -52,6 +52,7 @@ fn report() -> Value {
     })
 }
 
+#[cfg(feature = "lab")]
 #[test]
 fn native_reuses_continuous_simulation_and_explains_blocked_inputs() {
     let ok = parse(run(
@@ -107,6 +108,7 @@ fn native_reuses_continuous_simulation_and_explains_blocked_inputs() {
     );
 }
 
+#[cfg(feature = "lab")]
 #[test]
 fn review_applies_same_limits_independently_of_backend() {
     let limits = ["--max-inputs", "3", "--min-combos", "3"];
@@ -210,6 +212,7 @@ fn malformed_and_mismatched_evidence_is_rejected() {
     bad(&json!({"ok":true,"samples":[]}));
 }
 
+#[cfg(feature = "lab")]
 #[test]
 fn native_tolerance_finds_delayed_window_and_preserves_simultaneous_inputs() {
     let scan = |axis, steps| {
@@ -324,4 +327,47 @@ fn offline_tolerance_requires_complete_consistent_samples_even_when_baseline_fai
         *raw.pointer_mut(path).unwrap() = value;
         bad(&raw);
     }
+}
+
+#[test]
+fn old_reports_cannot_claim_a_target_check_and_new_evidence_is_checked() {
+    let mut raw = report();
+    let review = |r: &Value| run(&["endaxis", "--report", "-"], Some(r));
+    assert_eq!(parse(review(&raw))["origin"]["targetCheck"], "unknown");
+    raw["targetCheck"] = json!("lifecycle");
+    assert!(!review(&raw).status.success());
+    raw["finalEnemyHp"] = json!(0);
+    assert!(!review(&raw).status.success());
+    raw["ok"] = json!(false);
+    raw["problems"] = json!([{"event":"EnemyLifecycleChanged","reason":"death","frame":7}]);
+    let r = parse(review(&raw));
+    assert_eq!(r["origin"]["targetCheck"], "lifecycle");
+    assert_eq!(r["ok"], false);
+    assert_eq!(r["firstProblem"]["frame"], 7);
+    raw["finalEnemyHp"] = json!(5500);
+    raw["targetCheck"] = json!("invented");
+    assert!(!review(&raw).status.success());
+}
+
+#[test]
+fn standard_guide_and_backend_routing_are_explicit() {
+    let guide = command("guide", &[], None);
+    assert!(guide.status.success());
+    assert_eq!(
+        guide.stdout,
+        include_bytes!("../../../skills/xaihi/rotation.md").as_slice()
+    );
+    let native = command("review", &["native", "--help"], None);
+    assert_eq!(native.status.success(), cfg!(feature = "lab"));
+    assert_eq!(
+        command("simulate", &["--help"], None).status.success(),
+        cfg!(feature = "lab")
+    );
+    assert_eq!(
+        command("lab-guide", &[], None).status.success(),
+        cfg!(feature = "lab")
+    );
+    let axis = run(&["endaxis", "--report", "fixtures/axis/chain-ok.xai"], None);
+    assert!(!axis.status.success());
+    assert!(axis.stdout.is_empty());
 }

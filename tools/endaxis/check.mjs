@@ -64,7 +64,27 @@ if (process.argv.includes('--battle')) {
   const short = rehearse(plan, engine, { ...options, period: 915 }).report;
   assert(short.problems.some(p => p.event === 'SkillCostUnavailableAtStart' && p.frame > 915));
   assert.throws(() => rehearse(plan, engine, { ...options, period: 414 }), /周期内/);
-  console.log('Endaxis continuous battle checks passed');
+  assert.equal(report.targetCheck, 'dummy-hp');
+  assert(report.finalEnemyHp > 0);
+  // Isolate a skill that starts successfully every round even after target death.
+  const single = JSON.parse(plan);
+  const scene = single.scenarios[0];
+  for (const track of scene.tracks)
+    track.skillCasts = track.skillCasts.filter(c => c.id === 'step-1');
+  for (const automatic of [false, true]) {
+    scene.battle.enemyAutomaticDeath = automatic;
+    const {report: r} = rehearse(JSON.stringify(single), engine, {...options, hp: 1});
+    assert.equal(r.targetCheck, automatic ? 'lifecycle' : 'dummy-hp');
+    assert.equal(r.finalEnemyHp, 0);
+    assert.equal(r.ok, false);
+    assert.equal(r.problems[0].event, automatic ? 'EnemyLifecycleChanged' : 'TargetHpDepleted');
+    assert.equal(r.problems[0].frame, 7);
+    if (automatic) {
+      assert.equal(r.problems[0].reason, 'death');
+      assert.deepEqual(r.rounds.map(row => row.damageCasts), [1, 0, 0]);
+    }
+  }
+  console.log('Endaxis continuous battle and target checks passed');
 
   const offsets = probe(plan, engine, options, 'step-1,step-4', 1);
   assert.equal(offsets.schema, 'xaihi.offsets.v1');

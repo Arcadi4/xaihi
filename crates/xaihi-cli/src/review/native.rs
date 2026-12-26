@@ -1,11 +1,11 @@
 use super::{Checks, Observation, Round, tolerance::Scan};
-use crate::{
-    Cli, Failure, analyze, build_input, common::outcome_label, experiments, prepare_axis,
-    run_simulation,
+use crate::lab::{
+    analyze, build_input, common::outcome_label, experiments, prepare_axis, run_simulation,
 };
+use crate::{Cli, Failure};
 use serde_json::json;
 use std::{collections::HashSet, path::Path};
-use xaihi_core::{
+use xaihi_lab::{
     CommandCode, CommandOutcome, CommandTrigger, EventKind, Frame, RandomMode, SimInput,
 };
 
@@ -27,9 +27,16 @@ fn observe(mut input: SimInput<'_>, cycles: u32) -> Result<Observation, Failure>
         experiments::run_cycles(&mut input, cycles, None)?.result
     };
 
+    let mut depleted = program.enemy(input.enemy).filter(|e| e.hp <= 0.).map(|_| 0);
     let mut hits = vec![false; result.commands.len()];
     for event in &result.events {
-        if let EventKind::Hit { command, .. } = event.kind {
+        if let EventKind::Hit {
+            command, hp_after, ..
+        } = event.kind
+        {
+            if hp_after <= 0. {
+                depleted.get_or_insert(event.frame.0);
+            }
             hits[command.0] = true;
         }
     }
@@ -39,6 +46,9 @@ fn observe(mut input: SimInput<'_>, cycles: u32) -> Result<Observation, Failure>
     }
     let mut sp = input.initial_sp as f64;
     let mut problems = Vec::new();
+    if let Some(frame) = depleted {
+        problems.push(json!({"event":"TargetHpDepleted","frame":frame,"round":frame / period + 1}));
+    }
     let mut rounds = Vec::new();
     for (i, commands) in result.commands.chunks_exact(size).enumerate() {
         let round = i as u32 + 1;
@@ -84,7 +94,7 @@ fn observe(mut input: SimInput<'_>, cycles: u32) -> Result<Observation, Failure>
         });
     }
     Ok(Observation {
-        origin: json!({"backend":"native","mode":"expected","pack":program.pack_id,
+        origin: json!({"backend":"native","scope":"rule-lab","targetCheck":"dummy-hp","mode":"expected","pack":program.pack_id,
             "contract":result.contract_version,"provenance":program.provenance}),
         fps: result.fps,
         period,
@@ -147,4 +157,28 @@ pub(super) fn scan(
         })?;
     }
     Ok(scan.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn finite_target_cannot_validate_a_longer_loop() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let cli = Cli::try_parse_from([
+            "xaihi",
+            "--pack-dir",
+            root.join("packs").to_str().unwrap(),
+            "guide",
+        ])
+        .unwrap();
+        let (mut program, axis) = prepare_axis(&cli, &root.join("axis/chain-ok.xai")).unwrap();
+        program.enemies[0].hp = 1.;
+        let observation = observe(build_input(&program, axis, RandomMode::Expected), 3).unwrap();
+        assert_eq!(observation.problems[0]["event"], "TargetHpDepleted");
+        assert_eq!(observation.problems[0]["frame"], 4);
+        assert_eq!(observation.origin["scope"], "rule-lab");
+    }
 }

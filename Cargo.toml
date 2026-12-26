@@ -1,5 +1,6 @@
 [workspace]
-members = ["crates/xaihi-core", "crates/xaihi-pack", "crates/xaihi-cli"]
+members = ["crates/xaihi-core", "crates/xaihi-pack", "crates/xaihi-cli", "crates/xaihi-lab"]
+default-members = ["crates/xaihi-cli", "crates/xaihi-core", "crates/xaihi-pack"]
 resolver = "2"
 
 [workspace.package]

@@ -1,4 +1,4 @@
-use crate::ids::{ActionCode, EnemyId, GearId, OperatorId, ReactionId, StatusId, ACTION_COUNT};
+use crate::ids::{ACTION_COUNT, ActionCode, EnemyId, GearId, OperatorId, ReactionId, StatusId};
 
 /// Time domain declared by a definition. v1 implements only `Timeline`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

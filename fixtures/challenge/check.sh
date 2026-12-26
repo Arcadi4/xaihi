@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-bin=target/release/xaihi
+bin=${XAIHI_LAB_BIN:-target/lab/release/xaihi}
 lab=fixtures/challenge
 if [[ ${1:-} == --stage ]]; then
     dir=$(mktemp -d)
-    cp -r "$lab/input" "$bin" skills/xaihi/SKILL.md "$dir/"
+    cp -r "$lab/input" "$dir/"
+    cp "$bin" "$dir/xaihi"
+    cp skills/xaihi/SKILL.md skills/xaihi/rotation.md skills/xaihi/lab.md "$dir/"
     echo "$dir"
     exit
 fi

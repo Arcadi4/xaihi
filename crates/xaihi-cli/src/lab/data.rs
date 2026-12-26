@@ -1,6 +1,6 @@
-use xaihi_core::{ActionCode, Program};
+use xaihi_lab::{ActionCode, Program};
 
-use crate::action_facts::action_fact_lines;
+use crate::lab::action_facts::action_fact_lines;
 
 pub fn render_find(program: &Program, query: &str) -> String {
     let needle = query.to_lowercase();
@@ -149,7 +149,7 @@ pub fn render_show(program: &Program, kind: &str, id: &str) -> Result<String, St
         "gear" => {
             let Some(gear) = program
                 .gear_index(id)
-                .and_then(|index| program.gear(xaihi_core::GearId(index.0)))
+                .and_then(|index| program.gear(xaihi_lab::GearId(index.0)))
             else {
                 return Err(format!("unknown gear '{id}'"));
             };
@@ -165,7 +165,7 @@ pub fn render_show(program: &Program, kind: &str, id: &str) -> Result<String, St
                     fmt_number(gear.attack_percent)
                 ));
             }
-            out.push_str(&crate::analyze::effects::gear_rule(program, gear));
+            out.push_str(&crate::lab::analyze::effects::gear_rule(program, gear));
             if gear.cooldown_deltas.is_empty() {
                 out.push_str("cooldown_deltas: none\n");
             } else {

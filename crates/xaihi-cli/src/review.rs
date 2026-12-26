@@ -1,9 +1,10 @@
 //! Backend-neutral checks on observed rounds. Combat rules belong to the producer.
 mod endaxis;
+#[cfg(feature = "lab")]
 mod native;
 pub(crate) mod tolerance;
 
-use crate::{Cli, Failure, planning::RoundLimits};
+use crate::{Cli, Failure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -17,6 +18,7 @@ pub(crate) struct Options {
 
 #[derive(clap::Subcommand)]
 enum Source {
+    #[cfg(feature = "lab")]
     /// Run a pack-defined .xai in expected mode, preserving queues across rounds
     Native {
         #[arg(long)]
@@ -34,6 +36,30 @@ enum Source {
         #[command(flatten)]
         checks: Checks,
     },
+}
+
+#[derive(clap::Args, Default, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RoundLimits {
+    /// Minimum number of consumed combo windows
+    #[arg(long)]
+    min_combos: Option<u64>,
+    /// Maximum main switches
+    #[arg(long)]
+    max_switches: Option<usize>,
+    /// Maximum planned inputs, including explicit switch commands
+    #[arg(long)]
+    max_inputs: Option<usize>,
+}
+
+impl RoundLimits {
+    pub(crate) fn requirements(&self) -> research::Requirements {
+        research::Requirements {
+            min_combos: self.min_combos,
+            max_inputs: self.max_inputs,
+            max_switches: self.max_switches,
+        }
+    }
 }
 
 #[derive(clap::Args)]
@@ -70,13 +96,14 @@ struct Observation {
     problems: Vec<Value>,
 }
 
-pub(crate) fn run(cli: &Cli, opts: &Options) -> Result<(), Failure> {
+pub(crate) fn run(_cli: &Cli, opts: &Options) -> Result<(), Failure> {
     let (observation, checks) = match &opts.source {
+        #[cfg(feature = "lab")]
         Source::Native {
             axis,
             cycles,
             checks,
-        } => (native::simulate(cli, axis, *cycles)?, checks),
+        } => (native::simulate(_cli, axis, *cycles)?, checks),
         Source::Endaxis { report, checks } => (endaxis::read(report)?, checks),
     };
     println!("{}", observation.review(checks));

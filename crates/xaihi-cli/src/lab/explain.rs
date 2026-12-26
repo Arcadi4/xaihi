@@ -1,9 +1,9 @@
-use xaihi_core::{
+use xaihi_lab::{
     CommandCode, CommandId, CommandResult, EventKind, Frame, Program, ResourceReason,
     ResourceScope, SimEvent, SimResult, StatusChangeKind,
 };
 
-use crate::common::{
+use crate::lab::common::{
     command_id_label, command_with_trigger, fmt_number, outcome_label, status_id_label,
     status_target_label,
 };
@@ -74,7 +74,7 @@ pub fn render_command_explain(
         "outcome: {}\n",
         outcome_label(result, &command.outcome)
     ));
-    out.push_str(&crate::analyze::diagnostics::waits(result, index));
+    out.push_str(&crate::lab::analyze::diagnostics::waits(result, index));
     let events: Vec<&SimEvent> = result
         .events
         .iter()
@@ -174,7 +174,7 @@ fn event_text(event: &SimEvent, result: &SimResult, program: &Program) -> String
                 .unwrap_or_default();
             format!(
                 "command {id} rejected: {label} reason={}",
-                crate::common::block_reason_label(reason)
+                crate::lab::common::block_reason_label(reason)
             )
         }
         EventKind::MainChanged { from, to, command } => format!(
@@ -221,7 +221,8 @@ fn event_text(event: &SimEvent, result: &SimResult, program: &Program) -> String
             poise_damage,
             crit,
             hp_after,
-            poise_after,..
+            poise_after,
+            ..
         } => {
             let crit = match crit {
                 Some(true) => " crit=yes",
@@ -290,7 +291,8 @@ fn event_text(event: &SimEvent, result: &SimResult, program: &Program) -> String
             "combo window: {slot} {action} until={until}{}",
             source_suffix(result, Some(*source_command))
         ),
-        EventKind::StatusChanged {source_gear:_,
+        EventKind::StatusChanged {
+            source_gear: _,
             target,
             status,
             kind,

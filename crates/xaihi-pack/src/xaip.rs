@@ -1,8 +1,11 @@
 //! XAIP v1: SQLite is only used during loading, never inside a simulation tick.
-use crate::{PackError, PackSource, toml_fixture::parse_json_program, validate_pack_id};
+use crate::PackError;
+#[cfg(feature = "lab")]
+use crate::{PackSource, lab::validate_pack_id, toml_fixture::parse_json_program};
 use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
-use xaihi_core::Program;
+#[cfg(feature = "lab")]
+use xaihi_lab::Program;
 
 pub struct XaipPackSource(Connection);
 
@@ -115,7 +118,9 @@ impl XaipPackSource {
                 Ok((r.get(0)?, r.get(1)?))
             })?;
         let column = match view {
-            View::Sheet => "(SELECT json_extract(payload, '$.skills') FROM catalog WHERE kind='roster' AND catalog.id=roster.id)",
+            View::Sheet => {
+                "(SELECT json_extract(payload, '$.skills') FROM catalog WHERE kind='roster' AND catalog.id=roster.id)"
+            }
             View::Full => "full_text",
             View::Compact => "compact",
             View::Overview => "overview",
@@ -151,6 +156,7 @@ impl XaipPackSource {
     }
 }
 
+#[cfg(feature = "lab")]
 impl PackSource for XaipPackSource {
     fn available_pack_ids(&self) -> Result<Vec<String>, PackError> {
         let mut stmt = self.0.prepare("SELECT id FROM programs ORDER BY id")?;

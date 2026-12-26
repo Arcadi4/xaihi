@@ -1,13 +1,13 @@
 //! Bounded experiments. Only the simulator evaluates combat rules.
-use super::{build_input, prepare_axis, run_simulation, Cli, Failure};
-use crate::common::{command_with_trigger, fmt_number, outcome_label};
+use super::{Cli, Failure, build_input, prepare_axis, run_simulation};
+use crate::lab::common::{command_with_trigger, fmt_number, outcome_label};
 use std::{collections::BTreeMap, path::Path};
-use xaihi_core::*;
+use xaihi_lab::*;
 
 #[derive(clap::Args)]
-pub(super) struct Options {
+pub(crate) struct Options {
     #[command(flatten)]
-    pub limits: crate::planning::Limits,
+    pub limits: crate::lab::planning::Limits,
     /// Compare complete ordered hit trace against a local reference
     #[arg(long,conflicts_with_all=["effects","cycles","timing"])]
     pub verify_hits: Option<std::path::PathBuf>,
@@ -43,11 +43,11 @@ pub(super) struct Options {
     complete: bool,
 }
 
-pub(super) fn finished(outcome: &CommandOutcome, end: Frame) -> bool {
+pub(crate) fn finished(outcome: &CommandOutcome, end: Frame) -> bool {
     matches!(outcome,CommandOutcome::Accepted{frame,action_end} if *frame<end && action_end.is_none_or(|f|f<=end))
 }
 
-pub(super) fn budget(frames: u32, commands: usize, trials: u32) -> Result<(), Failure> {
+pub(crate) fn budget(frames: u32, commands: usize, trials: u32) -> Result<(), Failure> {
     let work = u64::from(frames)
         .saturating_mul(commands.max(1) as u64)
         .saturating_mul(u64::from(trials));
@@ -63,6 +63,6 @@ mod cycles;
 mod diff;
 mod timing;
 pub(crate) mod trace;
-pub(super) use cycles::{cycles, run_cycles};
-pub(super) use diff::diff;
-pub(super) use timing::timing;
+pub(crate) use cycles::{cycles, run_cycles};
+pub(crate) use diff::diff;
+pub(crate) use timing::timing;

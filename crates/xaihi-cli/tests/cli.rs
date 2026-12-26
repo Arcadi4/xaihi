@@ -1,3 +1,5 @@
+#![cfg(feature = "lab")]
+
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -120,8 +122,10 @@ fn acceptance_scenario_matches_goldens() {
     );
     assert_eq!(stdout(&summary), expected("acceptance.summary.txt"));
     assert!(stdout(&summary).contains("c_a2: C A when=ready -> accepted start=65 end=89"));
-    assert!(stdout(&summary)
-        .contains("m_b_before_switch: M B at=25 -> rejected at=25 reason=NOT_MAIN(main=A)"));
+    assert!(
+        stdout(&summary)
+            .contains("m_b_before_switch: M B at=25 -> rejected at=25 reason=NOT_MAIN(main=A)")
+    );
     assert!(
         stdout(&summary).contains("m_b_after_switch: M B when=ready -> accepted start=55 end=75")
     );
@@ -189,7 +193,9 @@ fn frame_range_and_report_output() {
     ]);
     assert!(ranged.status.success(), "{}", stderr(&ranged));
     let text = stdout(&ranged);
-    assert!(text.contains("# xaihi track pack=synthetic-core contract=v0.2-sim fps=30 frames=54..92 random=expected\n"));
+    assert!(text.contains(
+        "# xaihi track pack=synthetic-core contract=v0.2-sim fps=30 frames=54..92 random=expected\n"
+    ));
     let data_rows: Vec<&str> = text
         .lines()
         .filter(|line| line.starts_with(|character: char| character.is_ascii_digit()))
@@ -316,11 +322,15 @@ fn data_commands_and_input_errors() {
     ]);
     assert!(alpha.status.success(), "{}", stderr(&alpha));
     let alpha_text = stdout(&alpha);
-    assert!(alpha_text
-        .contains("C all cost-sp=1 cost-energy=0 cooldown=60+0=60 duration=24 segments=1"));
+    assert!(
+        alpha_text
+            .contains("C all cost-sp=1 cost-energy=0 cooldown=60+0=60 duration=24 segments=1")
+    );
     assert!(alpha_text.contains("hit +14 coeff=1 poise=5 sp-gain=1 energy-gain=5 statuses=none"));
-    assert!(alpha_text
-        .contains("hit +4 coeff=0.5 poise=3 sp-gain=0 energy-gain=2 statuses=EL x1 enemy"));
+    assert!(
+        alpha_text
+            .contains("hit +4 coeff=0.5 poise=3 sp-gain=0 energy-gain=2 statuses=EL x1 enemy")
+    );
 
     let gear = run(&["--pack", "synthetic-core", "data", "show", "gear", "g_cd"]);
     assert!(gear.status.success(), "{}", stderr(&gear));
@@ -444,7 +454,9 @@ fn equip_preview_reports_cooldown_changes_and_rejects_bad_overrides() {
         stderr(&attack_preview)
     );
     let attack_text = stdout(&attack_preview);
-    assert!(attack_text.contains("A alpha (Alpha) attack=121 (was 100, delta +21) gears=g_attack:"));
+    assert!(
+        attack_text.contains("A alpha (Alpha) attack=121 (was 100, delta +21) gears=g_attack:")
+    );
     assert!(attack_text.contains(
         "C all cost-sp=1 cost-energy=0 cooldown=60+0=60 (was 60-15=45; effective delta +15 frames)"
     ));
@@ -501,7 +513,9 @@ fn inspect_is_static_and_uses_normal_validation() {
     let inspected = run(&["inspect", "--axis", "fixtures/axis/acceptance.xai"]);
     assert!(inspected.status.success(), "{}", stderr(&inspected));
     let text = stdout(&inspected);
-    assert!(text.contains("C all cost-sp=1 cost-energy=0 cooldown=60-15=45 duration=24 segments=1"));
+    assert!(
+        text.contains("C all cost-sp=1 cost-energy=0 cooldown=60-15=45 duration=24 segments=1")
+    );
     assert!(text.contains("hit +14 coeff=1 poise=5 sp-gain=1 energy-gain=5 statuses=none"));
     assert!(text.contains("initial-main: A"));
     assert!(text.contains("limitations:\n"));
@@ -580,10 +594,14 @@ fn perlica_reference_slice_runs() {
     ]);
     assert!(operator.status.success(), "{}", stderr(&operator));
     let operator_text = stdout(&operator);
-    assert!(operator_text
-        .contains("C all cost-sp=100 cost-energy=0 cooldown=0+0=0 duration=28 segments=1"));
-    assert!(operator_text
-        .contains("E all cost-sp=0 cost-energy=0 cooldown=600+0=600 duration=25 segments=1"));
+    assert!(
+        operator_text
+            .contains("C all cost-sp=100 cost-energy=0 cooldown=0+0=0 duration=28 segments=1")
+    );
+    assert!(
+        operator_text
+            .contains("E all cost-sp=0 cost-energy=0 cooldown=600+0=600 duration=25 segments=1")
+    );
     assert!(operator_text.contains("Final Strike"));
     assert!(operator_text.contains("energy-max: 80"));
     assert!(operator_text.contains("provenance:"));
@@ -647,8 +665,10 @@ fn summary_source_and_explain_agree_on_reaction_timing() {
         "u_a_never",
     ]);
     assert!(never_ready.status.success(), "{}", stderr(&never_ready));
-    assert!(stdout(&never_ready)
-        .contains("outcome: never-ready reason=INSUFFICIENT_ENERGY(need=999, have=22)"));
+    assert!(
+        stdout(&never_ready)
+            .contains("outcome: never-ready reason=INSUFFICIENT_ENERGY(need=999, have=22)")
+    );
 }
 
 #[test]
@@ -816,11 +836,13 @@ fn timing_checks_edges_and_incomplete_actions() {
         ]);
         assert!(stdout(&r).contains(&format!("{expect} [")));
     }
-    assert!(!run(&[
-        "analyze", "--axis", axis, "--timing", "e2", "--range", "1..5", "--goal", "e2=706"
-    ])
-    .status
-    .success());
+    assert!(
+        !run(&[
+            "analyze", "--axis", axis, "--timing", "e2", "--range", "1..5", "--goal", "e2=706"
+        ])
+        .status
+        .success()
+    );
     let incomplete =
         include_str!("../../../fixtures/axis/perlica-aligned.xai").replace("at=580", "at=620");
     assert!(analyze_lab(&incomplete, &["--compact"]).contains("e2 incomplete: planned end=751"));
@@ -835,9 +857,11 @@ fn semantic_diff_rejects_confounds_and_reverses() {
     assert!(stdout(&compare(a, b)).contains("end A.energy: 0 -> 10"));
     assert!(stdout(&compare(b, a)).contains("end A.energy: 10 -> 0"));
     assert!(!compare(a, "fixtures/axis/effects.xai").status.success());
-    assert!(!compare(a, "fixtures/axis/perlica-basic.xai")
-        .status
-        .success());
+    assert!(
+        !compare(a, "fixtures/axis/perlica-basic.xai")
+            .status
+            .success()
+    );
 }
 
 #[test]
@@ -934,5 +958,8 @@ fn compact_focus_keeps_causal_history_and_robust_boundaries() {
 fn guide_is_available_without_a_pack() {
     let output = run(&["--pack", "nonexistent", "guide"]);
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(stdout(&output), include_str!("../../../skills/xaihi/rotation.md"));
+    assert_eq!(
+        stdout(&output),
+        include_str!("../../../skills/xaihi/rotation.md")
+    );
 }

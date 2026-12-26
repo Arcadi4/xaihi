@@ -1,11 +1,11 @@
 //! Decision support: expose opportunities, then replay the agent's proposed builds.
-use crate::{
+use crate::lab::{
     Cli, Failure, analyze, build_input,
     common::{fmt_number, status_id_label},
     prepare_axis, run_simulation,
 };
 use std::{fmt::Write, path::PathBuf};
-use xaihi_core::*;
+use xaihi_lab::*;
 
 #[derive(clap::Args, Default, PartialEq)]
 pub(crate) struct Pool {
@@ -44,7 +44,16 @@ impl Pool {
 
 pub(crate) fn pool(p: &Program, opts: &Pool) -> Result<String, Failure> {
     opts.validate(p)?;
-    let mut out=format!("pack={} fps={} targets={}\nPotential sources only; verify queue, main, resources and windows by simulation.\n",p.pack_id,p.fps,p.enemies.iter().map(|e|e.id.as_str()).collect::<Vec<_>>().join(","));
+    let mut out = format!(
+        "pack={} fps={} targets={}\nPotential sources only; verify queue, main, resources and windows by simulation.\n",
+        p.pack_id,
+        p.fps,
+        p.enemies
+            .iter()
+            .map(|e| e.id.as_str())
+            .collect::<Vec<_>>()
+            .join(",")
+    );
     for i in &p.timeline {
         writeln!(
             out,
@@ -77,7 +86,7 @@ pub(crate) fn pool(p: &Program, opts: &Pool) -> Result<String, Failure> {
             )
             .unwrap();
             if let Some(req) = a.requirement {
-                let (label, frames) = crate::action_facts::requirement_facts(p, req);
+                let (label, frames) = crate::lab::action_facts::requirement_facts(p, req);
                 let mut sources = Vec::new();
                 for source in &candidates {
                     for action in source.actions.iter().flatten() {
@@ -159,7 +168,7 @@ pub(crate) struct Evaluation {
 
 mod limits;
 use limits::Check;
-pub(crate) use limits::{Limits, Round, RoundLimits};
+pub(crate) use limits::{Limits, Round};
 
 fn assess(input: &SimInput<'_>, r: &SimResult, o: &Limits) -> String {
     let (build, mut issues) = o.build(input);
@@ -233,7 +242,14 @@ pub(crate) fn evaluate(cli: &Cli, o: &Evaluation) -> Result<(), Failure> {
         ));
     }
     let (p, enemy, end, sp, energy) = baseline.unwrap();
-    println!("pack={} enemy={} frames={} fps={} initial-sp={} energy={energy:?} expected; simplified damage; spacing counts simulated starts, not physical inputs",p.pack_id,p.enemy(enemy).unwrap().id,end,p.fps,sp);
+    println!(
+        "pack={} enemy={} frames={} fps={} initial-sp={} energy={energy:?} expected; simplified damage; spacing counts simulated starts, not physical inputs",
+        p.pack_id,
+        p.enemy(enemy).unwrap().id,
+        end,
+        p.fps,
+        sp
+    );
     for row in rows {
         println!("{row}");
     }

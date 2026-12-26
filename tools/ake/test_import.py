@@ -20,6 +20,19 @@ class ImportTest(unittest.TestCase):
         self.index = dict(schemaVersion=2, revision="r", datasets={"json": {}},
                           tableCfgData={"versions": {k: dict(root=k, files={}) for k in ("v1", "v2")}})
 
+    def test_default_catalog_does_not_load_a_lab_template(self):
+        from import_ake import build
+        from source import catalog_profile
+        from unittest.mock import Mock
+        source = Mock(version="v2", revision="r", used={}, assets={"files": {}})
+        source.read.return_value = {}
+        with patch("import_ake.convert", side_effect=AssertionError("unexpected simulation")):
+            _, report, pack, _ = build(source, catalog_profile(), None)
+        self.assertIsNone(pack)
+        self.assertEqual(report["profile"], {"rank": 9, "operators": {}})
+        self.assertEqual(report["assumptions"], [])
+        self.assertTrue(all("/" not in c.args[0] for c in source.read.call_args_list))
+
     def test_patch_must_match_level_and_id_uniquely(self):
         row = dict(skillId="s", level=9, coolDown=15, costType=1, costValue=50)
         rows = [row, dict(row, level=8), dict(row, skillId="t")]

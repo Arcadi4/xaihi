@@ -16,8 +16,8 @@ use crate::event::{
     StatusTarget,
 };
 use crate::ids::{
-    ActionCode, CommandId, EnemyId, Frame, GearId, OperatorId, ReactionId, SlotId, StatusId,
-    ACTION_COUNT, SLOT_COUNT,
+    ACTION_COUNT, ActionCode, CommandId, EnemyId, Frame, GearId, OperatorId, ReactionId,
+    SLOT_COUNT, SlotId, StatusId,
 };
 
 pub const CONTRACT_VERSION: &str = "v0.2-sim";

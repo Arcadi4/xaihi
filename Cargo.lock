@@ -425,11 +425,16 @@ dependencies = [
  "serde_json",
  "strsim",
  "xaihi-core",
+ "xaihi-lab",
  "xaihi-pack",
 ]
 
 [[package]]
 name = "xaihi-core"
+version = "0.0.1"
+
+[[package]]
+name = "xaihi-lab"
 version = "0.0.1"
 
 [[package]]
@@ -440,7 +445,7 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
- "xaihi-core",
+ "xaihi-lab",
 ]
 
 [[package]]

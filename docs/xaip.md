@@ -1,6 +1,6 @@
 # XAIP v1 离线快照
 
-XAIP 将某次构建的图鉴、来源记录和可执行模拟包放在一个 SQLite 文件里。CLI 只读打开并检查文件标识和模式版本。模拟开始前读取指定程序，沿用 TOML 的结构校验和语义校验。逐帧计算不访问数据库。
+XAIP 将某次构建的图鉴、来源记录和可选实验程序放在一个 SQLite 文件里。CLI 只读打开并检查文件标识和模式版本。模拟开始前读取指定程序，沿用 TOML 的结构校验和语义校验。逐帧计算不访问数据库。
 
 ## 两种构建方式
 
@@ -9,19 +9,18 @@ XAIP 将某次构建的图鉴、来源记录和可执行模拟包放在一个 SQ
 ```sh
 python3 -B tools/ake/import_ake.py --offline
 bundle=target/ake/generated/endfield.xaip
-target/release/xaihi --bundle "$bundle" data packs
 target/release/xaihi --bundle "$bundle" data roster --include 小刻,噗切娜 --compact
-target/release/xaihi --bundle "$bundle" simulate --axis fixtures/axis/perlica-basic.xai
+target/release/xaihi --bundle "$bundle" data evidence summary
 ```
 
-每次更新先刷新原表，再重新构建。导入器从同一批已核对的文件生成名单和程序，不依赖旧 roster.json。临时文件通过 SQLite 结构检查后，原子替换目标 .xaip。旧进程可以继续使用已打开的快照。单独运行 data refresh 不改变快照。产物在本地生成，公开再分发前仍需核对数据授权。
+每次更新先刷新原表，再重新构建。导入器从同一批已核对的文件生成名单与来源证据，不依赖旧 roster.json。临时文件通过 SQLite 结构检查后，原子替换目标 .xaip。旧进程可以继续使用已打开的快照。单独运行 data refresh 不改变快照。产物在本地生成，公开再分发前仍需核对数据授权。
 
-已有开发包可单独打包，无需下载 AKEData。这种包只有模拟程序，没有配队图鉴。打包时检查 TOML 语法和重复 ID，载入时验证程序语义。
+[实验版](lab.md)可将已有开发包单独打包，无需下载 AKEData。这种包只有模拟程序，没有配队图鉴。打包时检查 TOML 语法和重复 ID，载入时验证程序语义。
 
 ```sh
 python3 -B tools/ake/xaip.py fixtures/packs/*.toml --out target/dev.xaip
-target/release/xaihi --bundle target/dev.xaip validate --axis fixtures/axis/chain-ok.xai
-target/release/xaihi --bundle target/dev.xaip diff --old fixtures/axis/chain-ok.xai --new fixtures/axis/chain-miss.xai
+target/lab/release/xaihi --bundle target/dev.xaip validate --axis fixtures/axis/chain-ok.xai
+target/lab/release/xaihi --bundle target/dev.xaip diff --old fixtures/axis/chain-ok.xai --new fixtures/axis/chain-miss.xai
 ```
 
 使用 --bundle 时不能同时指定 --pack-dir 或名单的 --cache。未传 --bundle 时保留旧的目录与 Python 查询入口。原始 .xai 文法及错误定位保持不变。diff 的两条轴必须选择同一 pack_id，共享一次载入。
@@ -37,7 +36,7 @@ SQLite application_id 为 0x58414950，user_version 为 1。未知版本直接�
 | roster | 预生成五种显示内容，按原表顺序读取，Rust 在运行时应用库存约束并合并同名记录 |
 | programs | 按 pack_id 保存模拟定义的 JSON，和 TOML 共用 schema 1 的解析后校验 |
 
-图鉴仅表示有可查询资料。默认 AKEData 快照只包含 perlica-r9 参考程序，其动作时序和未建模项沿用模板。当前未将全部技能脚本、Buff、装备效果或活动词条转换为可执行机制。使用 data packs 查看实际可运行的程序。
+图鉴仅表示有可查询资料。默认 AKEData 快照的程序表为空。旧模板可用 `--profile tools/ake/perlica.toml` 显式构建。当前未将全部技能脚本、Buff、装备效果或活动词条转换为可执行机制。使用实验版的 `data packs` 查看实际可运行的程序。
 
 ## 验证和测量
 

@@ -1,3 +1,5 @@
+#![cfg(feature = "lab")]
+
 use std::process::Command;
 
 fn cli(args: &[&str], ok: bool) -> String {
@@ -51,11 +53,13 @@ fn discover_sources_and_respect_pool() {
         true,
     );
     assert!(p.contains("possible=none") && !p.contains("battery"));
-    assert!(cli(
-        &["--pack", "chain-lab", "data", "pool", "--roster", "unknown"],
-        false
-    )
-    .contains("unknown roster"));
+    assert!(
+        cli(
+            &["--pack", "chain-lab", "data", "pool", "--roster", "unknown"],
+            false
+        )
+        .contains("unknown roster")
+    );
 }
 
 #[test]
@@ -210,8 +214,10 @@ fn retiming_preserves_spacing_and_restores_ultimate_buff() {
         );
         assert!(trace.contains(&format!("coverage D pulse hits={ratio}")));
     }
-    assert!(cli(&["analyze", "--axis", axis, "--cycles", "5"], true)
-        .contains("first-failure-in-declaration-order=none"));
+    assert!(
+        cli(&["analyze", "--axis", axis, "--cycles", "5"], true)
+            .contains("first-failure-in-declaration-order=none")
+    );
 }
 
 #[test]

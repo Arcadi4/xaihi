@@ -50,18 +50,32 @@ function audit(scene, result, period, cycles) {
   const problems = [];
   const inputs = new Set(), started = new Map(), windows = new Set(), hits = new Map();
   const switches = [];
+  const target = scene.level.enemy.id;
+  let depleted, death;
   const windowKey = (frame, owner, skill) => JSON.stringify([frame, owner, skill]);
-  for (const { frame, event, sourceId, data } of events) {
+  for (const { frame, event, sourceId, targetId, data } of events) {
     const id = data?.castId;
     if (event === 'SkillInputProcessed' && data.accepted) inputs.add(id);
     if (event === 'SkillStarted' && id) started.set(id, { frame, sourceId, skill: data.skillId });
     if (event === 'ComboWindowConsumed') windows.add(windowKey(frame, sourceId, data.nextSkillKey));
-    if (event === 'DamageApplied' && id) hits.set(id, (hits.get(id) ?? 0) + 1);
+    if (targetId === target) {
+      if (event === 'DamageApplied' && id) hits.set(id, (hits.get(id) ?? 0) + 1);
+      // A training dummy can stay present at zero HP. Its HP loss is then capped.
+      if ((event === 'DamageApplied' && data.remainingHealth <= 0) ||
+          (event === 'MaxHealthChanged' && data.currentHealth <= 0) ||
+          event === 'EnemyHealthCleared') depleted ??= frame;
+      if (event === 'EnemyLifecycleChanged' && data.current === 'dead') death ??= frame;
+    }
     if (event === 'AutomaticControlSwitched') switches.push({ frame, sourceId });
-    if ((event === 'SkillInputProcessed' && !data.accepted) || event === 'EnemyHealthCleared' ||
+    if ((event === 'SkillInputProcessed' && !data.accepted) ||
         /^(Skill|ComboWindow|Control).*(Unavailable|Rejected|Cannot|Blocked|Unknown|DifferentSkill|InputInterrupted)/.test(event))
       problems.push({ frame, event, id, reason: data?.reason ?? data?.actualSkillId });
   }
+  if (death !== undefined) problems.push({frame: death, event: 'EnemyLifecycleChanged', reason: 'death'});
+  if (depleted !== undefined && (death === undefined || depleted < death))
+    problems.push({frame: depleted, event: 'TargetHpDepleted'});
+  if (result.finalEnemyHealth <= 0 && depleted === undefined && death === undefined)
+    problems.push({event: 'TargetHpDepleted'});
   const rounds = Array.from({length: cycles}, (_, i) => ({
     round: i+1, planned: 0, started: 0, combos: 0, damageCasts: 0, switches: 0,
   }));
@@ -102,7 +116,8 @@ function audit(scene, result, period, cycles) {
   problems.sort((a, b) => (a.frame ?? Infinity) - (b.frame ?? Infinity));
   const report = { schema: 'xaihi.endaxis.loop.v1', backend: 'endaxis', fps: 30,
     ok: problems.length === 0, period, cycles, initialSp: result.initialResources.sp, minSp, spDelta, finalSp: result.finalResources.sp,
-    enemyHp: scene.level.enemy.enemy.editable.hp, rounds, problems };
+    targetCheck: scene.battle.enemyAutomaticDeath ? 'lifecycle' : 'dummy-hp',
+    enemyHp: scene.level.enemy.enemy.editable.hp, finalEnemyHp: result.finalEnemyHealth, rounds, problems };
   return { report, hits, switches, hpLoss: report.enemyHp - result.finalEnemyHealth };
 }
 

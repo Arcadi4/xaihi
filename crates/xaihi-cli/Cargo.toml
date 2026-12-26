@@ -8,7 +8,11 @@ license.workspace = true
 name = "xaihi"
 path = "src/main.rs"
 
+[features]
+lab = ["dep:xaihi-lab", "xaihi-pack/lab"]
+
 [dependencies]
+xaihi-lab = { path = "../xaihi-lab", optional = true }
 xaihi-core = { path = "../xaihi-core" }
 xaihi-pack = { path = "../xaihi-pack" }
 clap.workspace = true

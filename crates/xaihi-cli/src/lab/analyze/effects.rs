@@ -1,7 +1,7 @@
-use crate::common::{command_id_label, fmt_number};
+use crate::lab::common::{command_id_label, fmt_number};
 use std::collections::BTreeMap;
 use std::fmt::Write;
-use xaihi_core::*;
+use xaihi_lab::*;
 
 pub(crate) fn gear_rule(p: &Program, gear: &GearDef) -> String {
     let Some(t) = &gear.trigger else {
@@ -18,8 +18,19 @@ pub(crate) fn gear_rule(p: &Program, gear: &GearDef) -> String {
     } else {
         ""
     };
-    format!("trigger {}: {source} {} hit requires={requires} -> owner {} duration={} cap={} cooldown={} once-per-cast={} flat={} percent={} energy={}{warning}\n",
-        gear.id,t.action,d.id,d.duration_frames,d.max_stacks,t.cooldown,t.once_per_cast,d.attack_flat,d.attack_percent,t.energy_gain)
+    format!(
+        "trigger {}: {source} {} hit requires={requires} -> owner {} duration={} cap={} cooldown={} once-per-cast={} flat={} percent={} energy={}{warning}\n",
+        gear.id,
+        t.action,
+        d.id,
+        d.duration_frames,
+        d.max_stacks,
+        t.cooldown,
+        t.once_per_cast,
+        d.attack_flat,
+        d.attack_percent,
+        t.energy_gain
+    )
 }
 
 pub(crate) fn render(
@@ -88,7 +99,7 @@ pub(crate) fn render(
                     write!(source, "/{}", p.gear(*gear).unwrap().id).unwrap();
                 }
                 if *kind == StatusChangeKind::Consumed {
-                    let label = crate::common::status_target_label(result, *target);
+                    let label = crate::lab::common::status_target_label(result, *target);
                     writeln!(
                         out,
                         "f{} #{} {label} {} consumer={source} consumed={} remaining={stacks_after}",
@@ -99,7 +110,7 @@ pub(crate) fn render(
                     )
                     .unwrap();
                 } else if !compact {
-                    let label = crate::common::status_target_label(result, *target);
+                    let label = crate::lab::common::status_target_label(result, *target);
                     writeln!(
                     out,
                     "f{} #{} {label} {} {kind:?} stacks={stacks_after} until={} source={source}",

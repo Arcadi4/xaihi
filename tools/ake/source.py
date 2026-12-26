@@ -140,6 +140,11 @@ def group_ids(actor, code):
             if group["skillGroupType"] == GROUP[code] for skill in group["skillIdList"]}
 
 
+def catalog_profile():
+    """The standard roster never needs a simulated operator or a timing template."""
+    return dict(rank=9, operators={})
+
+
 def resolve_profile(profile, growth):
     """Lower an inline pack to the same skill mapping used by legacy templates."""
     if "template" in profile:
@@ -210,12 +215,8 @@ if __name__ == "__main__":
     parser.add_argument("--profile", type=Path)
     args = parser.parse_args()
     try:
-        text = os.environ.get("XAIHI_DEFAULT_PROFILE")
-        if args.profile:
-            text = args.profile.read_text()
-        elif text is None:
-            text = Path(__file__).with_name("perlica.toml").read_text()
-        profile = tomllib.loads(text)
+        text = args.profile.read_text() if args.profile else os.environ.get("XAIHI_DEFAULT_PROFILE")
+        profile = catalog_profile() if text is None else tomllib.loads(text)
         source = Source(args.cache, args.version or profile.get("version"), args.offline)
         refresh(source, profile)
         print(f"AKEData version={source.version} shared={source.revision} "

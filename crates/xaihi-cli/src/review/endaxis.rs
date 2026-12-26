@@ -23,6 +23,8 @@ struct Report {
     sp_delta: f64,
     min_sp: f64,
     enemy_hp: u64,
+    target_check: Option<String>,
+    final_enemy_hp: Option<f64>,
     problems: Vec<Value>,
 }
 
@@ -93,6 +95,21 @@ fn parse(mut raw: Value) -> Result<Observation, Failure> {
     {
         return Err(invalid("inconsistent battle verdict"));
     }
+    let target_check = match (r.target_check.as_deref(), r.final_enemy_hp) {
+        (None, None) => "unknown",
+        (Some(mode @ ("lifecycle" | "dummy-hp")), Some(hp)) if !legacy && hp >= 0. => {
+            if hp == 0.
+                && !r.problems.iter().any(|p| {
+                    p["event"] == "TargetHpDepleted"
+                        || (p["event"] == "EnemyLifecycleChanged" && p["reason"] == "death")
+                })
+            {
+                return Err(invalid("unreported target depletion"));
+            }
+            mode
+        }
+        _ => return Err(invalid("incomplete target evidence")),
+    };
     let first = &r.rounds[0];
     let mut previous = r.initial_sp.unwrap_or(first.opening_sp);
     for (i, row) in r.rounds.iter().enumerate() {
@@ -119,7 +136,7 @@ fn parse(mut raw: Value) -> Result<Observation, Failure> {
     }
     Ok(Observation {
         origin: json!({"backend":"endaxis","mode":"imported","legacy":legacy,
-            "source":if search {"search.winner"} else {"loop"}, "enemyHp":r.enemy_hp}),
+            "source":if search {"search.winner"} else {"loop"}, "enemyHp":r.enemy_hp, "targetCheck":target_check}),
         fps: 30,
         period: r.period,
         rounds: r.rounds,

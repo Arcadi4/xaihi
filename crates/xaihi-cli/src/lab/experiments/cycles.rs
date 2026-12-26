@@ -75,7 +75,7 @@ pub(crate) fn cycles(
     mut input: SimInput<'_>,
     n: u32,
     repeat_from: Option<&str>,
-    limits: &crate::planning::Limits,
+    limits: &crate::lab::planning::Limits,
 ) -> Result<(), Failure> {
     let CycleRun {
         result: r,
@@ -217,20 +217,20 @@ pub(crate) fn cycles(
 fn report_limits(
     input: &SimInput<'_>,
     r: &SimResult,
-    limits: &crate::planning::Limits,
+    limits: &crate::lab::planning::Limits,
     prefix: usize,
     start: u32,
     period: u32,
     size: usize,
 ) {
     let mut consumed = vec![false; r.commands.len()];
-    for id in crate::analyze::consumed_ids(input, r) {
+    for id in crate::lab::analyze::consumed_ids(input, r) {
         consumed[id] = true;
     }
     let (_, issues) = limits.build(input);
     let mut last = None;
     if prefix > 0 {
-        let prep = crate::planning::Round {
+        let prep = crate::lab::planning::Round {
             commands: &r.commands[..prefix],
             origin: 0,
             boundary: start,
@@ -249,7 +249,7 @@ fn report_limits(
         let origin = start + i as u32 * period;
         let idx = prefix + i * size;
         let used = consumed[idx..idx + size].iter().filter(|x| **x).count() as u64;
-        let check = crate::planning::Round {
+        let check = crate::lab::planning::Round {
             commands,
             origin,
             boundary: origin + period,

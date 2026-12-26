@@ -1,30 +1,30 @@
 # 战斗内核分工与统一验收
 
-xaihi 让 Agent 决定队伍、装备、允许改变的动作和玩家能接受的代价。一次实验只由一个内核结算。共同接口接收已经发生的事件或逐轮记录，按玩家的条件验收，并保留来源。
+xaihi 让 Agent 决定队伍、装备、允许改变的动作和玩家能接受的代价。标准版只接收外部战斗证据。一次实验只由一个内核结算。共同接口接收已经发生的事件或逐轮记录，按玩家的条件验收，并保留来源。
 
 | 问题 | 交给谁 | 可得到的证据 |
 | --- | --- | --- |
 | 谁能触发谁，玩家持有什么 | xaihi 图鉴、持有名单、数据证据 | 技能描述、装备、条件和数据缺口 |
-| 自定义时间段、合约假设、排队等待、命中时读取的状态 | 原生 Rust 内核，用已实现的包规则 | 可定位到命令与帧的语义事件、`explain`、`analyze`、`diff` |
+| 自定义时间段、合约假设、排队等待、命中时读取的状态 | 可选实验版，仅限已实现的包规则 | 可定位到命令与帧的语义事件、`explain`、`analyze`、`diff` |
 | 实际项目中的技能分支、失衡替换、装备效果和编辑 | 独立 Endaxis 环境，在其支持范围内 | 项目与战斗回执，仍需和游戏实测区分 |
 | 在给定范围内改周期、试插动作 | xaihi 实验工具 | 指定内核复跑后的候选、失败原因和偏移样本 |
 | 每轮连携和操作量达标吗，技力是否下降 | xaihi 的 `review` | 同一组约束与带来源的 JSON 结论 |
 | 固定其他请求时，哪个输入最容易断轴 | xaihi 的 `tolerance` | 单步连续余量、离散通过区间、两侧最近反例 |
 | 需要多按一次换输出吗 | Agent 与玩家 | 原轴、可选变体与代价 |
 
-## 两个入口
+## 标准版与可选实验版
 
 ```sh
-# 原生合成用例，在同一场战斗中重复整轴
-xaihi review native --axis fixtures/axis/chain-ok.xai --cycles 3 --min-combos 2 --max-inputs 4
-xaihi review native --axis fixtures/axis/chain-miss.xai --min-combos 2
+# 以下两条只适用于独立构建的实验版
+target/lab/release/xaihi review native --axis fixtures/axis/chain-ok.xai --cycles 3 --min-combos 2 --max-inputs 4
+target/lab/release/xaihi review native --axis fixtures/axis/chain-miss.xai --min-combos 2
 
 # 读取本地报告或标准输入，无需安装或执行 Endaxis
 xaihi review endaxis --report report.json --min-combos 2 --max-switches 0 --no-sp-loss
 xaihi review endaxis --report - --rounds < search.json
 ```
 
-- `native` 使用原有包加载与 expected 模式。默认一轮，最多 100 轮。整轴以 `end` 为周期，跨轮保留资源、冷却、状态与请求队列。带一次性准备段时用 `analyze --cycles N --repeat-from ID`。原生模拟能力取决于包内动作和规则，查到图鉴条目不保证可模拟。
+- [实验版](lab.md)通过 `--features lab` 单独构建。`native` 使用原有包加载与 expected 模式。默认一轮，最多 100 轮。整轴以 `end` 为周期，跨轮保留资源、冷却、状态与请求队列。带一次性准备段时用 `analyze --cycles N --repeat-from ID`。原生模拟能力取决于包内动作和规则，查到图鉴条目不保证可模拟。
 - `endaxis` 只读[本地适配器](../tools/endaxis/README.md)的 `loop.mjs` 输出，或成功的 `search.mjs` 中的 `winner`。单次复跑失败仍有战斗证据。未命中的搜索、试插摘要、编辑器存档和配队单都没有可验收的完整单次回执。需要查偏移试验时保留原始搜索报告。输入数据只做结构与一致性检查，无法认证来源或验证用户是否改写过报告。
 - 不会因缺包、缺动作、格式错误或目标不支持而自动转用另一套内核。需要换环境时重新准备输入、确认假设并复跑。原生规则不会自动影响外部战斗。
 
@@ -35,6 +35,7 @@ xaihi review endaxis --report - --rounds < search.json
 | 输出 | 含义 |
 | --- | --- |
 | `origin` | 后端与证据类型。原生带包 ID、契约与来源声明，导入带报告类型、旧版标记和木桩初始生命 |
+| `origin.targetCheck` | `lifecycle` 启用了目标死亡，`dummy-hp` 检查训练目标血量，`unknown` 表示老报告不能证明目标全程有效 |
 | `executionOk`、`firstProblem`、`problemCount` | 该路径的执行检查。优先报告有明确帧号的最早问题。没有帧证据时保留空值 |
 | `limits`、`violations`、`ok` | 按每轮独立检查最低连携消费、最多请求、最多切人，按原因合并失败轮次。执行和要求都通过才为真 |
 | `planned`、`started`、`combos`、`damageCasts` | 整场请求、已起手、已消费连携和有伤害回执的动作数。起手可能被强制执行，有伤害回执也不能证明段数完整 |
@@ -45,10 +46,12 @@ xaihi review endaxis --report - --rounds < search.json
 
 原生检查命令受理与动作能否在所属轮次结束前完成。Endaxis 适配器检查真实起手、技能身份、连携消费和资源等回执。两套规则有各自的观察边界。统一结果不做跨内核的伤害排名或事件拼接。
 
+若收到死亡回执，`EnemyLifecycleChanged` 的 `reason` 为 `death`。不死木桩归零则标记 `TargetHpDepleted`，此时木桩仍可能接收动作，但生命差已不能衡量额外伤害。两者均无法通过固定目标的整段验收。旧报告保留原有检查结果，依赖目标有效性的结论须先重跑。不会把零次伤害当作死亡证据，纯辅助动作也可能没有伤害。
+
 ## 逐帧测操作余量
 
 ```sh
-xaihi tolerance native --axis fixtures/axis/chain-ok.xai --cycles 3 \
+target/lab/release/xaihi tolerance native --axis fixtures/axis/chain-ok.xai --cycles 3 \
   --steps combo_c --radius 20 --min-combos 2
 xaihi tolerance endaxis --report offsets.json --min-combos 2 --max-switches 0 --no-sp-loss
 ```
@@ -82,4 +85,4 @@ xaihi tolerance endaxis --report offsets.json --min-combos 2 --max-switches 0 --
 
 - [研究模块](../crates/xaihi-core/src/research.rs)维护逐轮条件和技力趋势，[容错算法](../crates/xaihi-core/src/research/tolerance.rs)接收单次实验的成功或失败。两者均不依赖战斗实现、文件系统和 CLI。
 - [观测转换](../crates/xaihi-cli/src/review/)负责验证报告、保留来源和执行错误。接入新后端时增加对应转换与回归样例。共同判定只能使用有证据的事实，缺失观测不补零。
-- 新战斗机制留在负责结算的后端。原生规则实验要注明假设、适用范围和可复现的失败样例。
+- 新战斗机制只由外部战斗后端结算。原生规则实验要注明假设、适用范围和可复现的失败样例。

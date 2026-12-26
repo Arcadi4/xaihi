@@ -1,6 +1,6 @@
-use xaihi_core::{ActionDef, ActionRequirement, EffectTarget, EffectiveCooldown, Program};
+use xaihi_lab::{ActionDef, ActionRequirement, EffectTarget, EffectiveCooldown, Program};
 
-use crate::common::{fmt_number, status_id_label};
+use crate::lab::common::{fmt_number, status_id_label};
 
 /// Renders one action's static facts for `data show operator` and `inspect`.
 /// Hit offsets are zero-based frames relative to the action start, computed

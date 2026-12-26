@@ -2,9 +2,9 @@ use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::path::Path;
 
-use xaihi_core::{
-    ActionCode, CommandTrigger, EnemyId, Frame, OperatorId, Program, SimCommand, SimCommandKind,
-    SlotConfig, SlotId, SLOT_COUNT,
+use xaihi_lab::{
+    ActionCode, CommandTrigger, EnemyId, Frame, OperatorId, Program, SLOT_COUNT, SimCommand,
+    SimCommandKind, SlotConfig, SlotId,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -495,7 +495,10 @@ pub fn parse_axis(text: &str) -> Result<AxisDoc, AxisError> {
     })
 }
 
-fn parse_command<'a>(tokens: &[Token<'a>], line_number: usize) -> Result<RawCommand<'a>, AxisError> {
+fn parse_command<'a>(
+    tokens: &[Token<'a>],
+    line_number: usize,
+) -> Result<RawCommand<'a>, AxisError> {
     let first = tokens[0];
     if tokens.len() < 2 {
         return Err(AxisError::new(

@@ -1,4 +1,4 @@
-"""Generate a local AKEData catalog and a reviewed xaihi pack. Python 3.11+."""
+"""Generate a local AKEData catalog and optionally a lab pack. Python 3.11+."""
 import argparse
 import json
 import re
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from mechanics import audit
 from convert import convert, encode, patch_at
-from source import Source, save, roster, resolve_profile
+from source import Source, save, roster, resolve_profile, catalog_profile
 from xaip import write_bundle
 
 
@@ -49,18 +49,21 @@ def build(source, profile, path):
         suit["names"] = [name(entry["suitName"]) for entry in suit["list"]]
     catalog = dict(operators=operators, skills=skills, weapons=equipment("WeaponBasicTable.json"),
                    equipment=equipment("EquipTable.json"), suits=suits)
-    profile, pack = resolve_profile(profile, growth)
-    if pack is None:
-        pack = tomllib.loads((path.parent / profile["template"]).read_text())
-    pack, evidence = convert(source, profile, pack, growth, patches, name)
+    pack = None
     report = dict(version=source.version, sharedRevision=source.revision, files=source.used,
-                  profile=profile, evidence=evidence, assumptions=pack["provenance"])
+                  profile=profile, evidence={}, assumptions=[])
+    if path is not None:
+        profile, pack = resolve_profile(profile, growth)
+        if pack is None:
+            pack = tomllib.loads((path.parent / profile["template"]).read_text())
+        pack, evidence = convert(source, profile, pack, growth, patches, name)
+        report.update(profile=profile, evidence=evidence, assumptions=pack["provenance"])
     return catalog, report, pack, roster(growth, texts, patches, profile["rank"])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", type=Path, default=Path(__file__).with_name("perlica.toml"))
+    parser.add_argument("--profile", type=Path, help="also build this optional lab pack")
     parser.add_argument("--version", help="override profile or manifest.latest")
     parser.add_argument("--cache", type=Path, default=Path(".xaihi/ake"))
     parser.add_argument("--out", type=Path, default=Path("target/ake/generated"))
@@ -70,25 +73,26 @@ def main():
                         help="require all indexed roster/weapon/suit skills and referenced BuffData")
     parser.add_argument("--offline", action="store_true", help="verify cached data only")
     args = parser.parse_args()
-    profile = tomllib.loads(args.profile.read_text())
+    profile = tomllib.loads(args.profile.read_text()) if args.profile else catalog_profile()
     source = Source(args.cache, args.version or profile.get("version"), args.offline)
     catalog, report, pack, operators = build(source, profile, args.profile)
-    if not re.fullmatch("[A-Za-z0-9_-]+", pack["pack_id"]):
+    if pack is not None and not re.fullmatch("[A-Za-z0-9_-]+", pack["pack_id"]):
         raise ValueError("invalid pack id")
     catalog["mechanics"] = audit(source, catalog, report["profile"], fetch_all=args.all_assets,
                                     requested=args.asset)
     report["coverage"] = catalog["mechanics"]["summary"]
-    data = encode(pack)
+    data = encode(pack) if pack is not None else None
     source.commit()
-    target = args.out / "packs" / (pack["pack_id"] + ".toml")
     for key, value in (("catalog", catalog), ("report", report)):
         save(args.out / f"{key}.json", json.dumps(value, ensure_ascii=False, allow_nan=False).encode())
-    save(target, data)
+    if pack is not None:
+        target = args.out / "packs" / (pack["pack_id"] + ".toml")
+        save(target, data)
+        print(f"{target} (hybrid reference only, see {args.out}/report.json)")
     bundle = args.out / "endfield.xaip"
-    write_bundle(bundle, report, catalog, operators, [pack])
+    write_bundle(bundle, report, catalog, operators, [] if pack is None else [pack])
     print(bundle)
     print(source.version, *(f"{k}={len(v)}" for k,v in catalog.items()))
-    print(f"{target} (hybrid reference only, see {args.out}/report.json)")
 
 
 if __name__ == "__main__":

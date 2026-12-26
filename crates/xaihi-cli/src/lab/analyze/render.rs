@@ -1,7 +1,7 @@
-use super::{collect, resources::Balance, Metrics};
-use crate::common::{block_reason_label, command_with_trigger, fmt_number};
+use super::{Metrics, collect, resources::Balance};
+use crate::lab::common::{block_reason_label, command_with_trigger, fmt_number};
 use std::path::Path;
-use xaihi_core::{CommandOutcome, SimInput, SimResult, SlotId};
+use xaihi_lab::{CommandOutcome, SimInput, SimResult, SlotId};
 
 pub fn render_analysis(
     axis_path: &Path,
@@ -87,7 +87,7 @@ pub fn render_analysis(
     } else {
         for ((slot, action), (requirement, window_stats)) in &windows {
             let (trigger, window_frames) =
-                crate::action_facts::requirement_facts(program, *requirement);
+                crate::lab::action_facts::requirement_facts(program, *requirement);
             let average = if window_stats.consumed == 0 {
                 "-".to_string()
             } else {
@@ -116,7 +116,7 @@ pub fn render_analysis(
                     .commands
                     .iter()
                     .filter(|c| {
-                        c.slot == Some(*slot) && c.code == xaihi_core::CommandCode::Action(*action)
+                        c.slot == Some(*slot) && c.code == xaihi_lab::CommandCode::Action(*action)
                     })
                     .count();
                 if requests == window_stats.consumed as usize {

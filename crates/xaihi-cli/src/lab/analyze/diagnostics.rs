@@ -1,5 +1,5 @@
-use crate::common::{block_reason_label, command_id_label};
-use xaihi_core::*;
+use crate::lab::common::{block_reason_label, command_id_label};
+use xaihi_lab::*;
 
 pub(crate) fn issues(input: &SimInput<'_>, result: &SimResult) -> Vec<String> {
     let mut lines = Vec::new();

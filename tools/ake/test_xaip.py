@@ -52,7 +52,18 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, result.stderr)
         return result.stdout if success else result.stderr
 
+    def require_lab(self):
+        if "lab-guide" not in self.cli("--help"):
+            self.skipTest("lab-only test, run with XAIHI_TEST_BIN set to the lab build")
+
+    def test_catalog_without_battle_programs(self):
+        write_bundle(self.bundle, self.report, {}, self.rows, [])
+        self.assertIn("甲", self.cli("data", "roster", "--include", "a", "--compact"))
+        with closing(sqlite3.connect(self.bundle)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM programs").fetchone(), (0,))
+
     def test_simulation_without_python_or_source_directory(self):
+        self.require_lab()
         self.assertEqual(self.cli("data", "packs"), "chain-lab\n")
         self.cli("simulate", "--axis", ROOT / "fixtures/axis/chain-ok.xai")
         self.cli("validate", "--axis", ROOT / "fixtures/axis/perlica-basic.xai", success=False)
@@ -62,6 +73,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertIn("invalid XAIP", self.cli("data", "pool", success=False))
 
     def test_physical_chain_threshold(self):
+        self.require_lab()
         # Stand in for the two rank patches without requiring a network or cache.
         folder = ROOT / "fixtures/physical"
         profile = tomllib.loads((ROOT / "tools/ake/physical.toml").read_text())
@@ -100,7 +112,7 @@ class SnapshotTests(unittest.TestCase):
     def test_unsupported_schema(self):
         with closing(sqlite3.connect(self.bundle)) as db:
             db.execute("PRAGMA user_version=99")
-        self.assertIn("unsupported schema", self.cli("data", "packs", success=False))
+        self.assertIn("unsupported schema", self.cli("data", "evidence", success=False))
 
     def test_owned_snapshot_and_player_sheet(self):
         self.rows.update(d=dict(self.rows["a"], name="骏卫", rarity=6),

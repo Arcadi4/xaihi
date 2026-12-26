@@ -57,7 +57,9 @@ pub(crate) fn verify(input: &SimInput<'_>, result: &SimResult, path: &Path) -> R
             )));
         }
         if (damage - reference).abs() > tol {
-            return Err(error(&format!("hit #{count} {id}@{f} damage: observed {reference}, simulated {damage}, tolerance {tol}")));
+            return Err(error(&format!(
+                "hit #{count} {id}@{f} damage: observed {reference}, simulated {damage}, tolerance {tol}"
+            )));
         }
     }
     if count == 0 {

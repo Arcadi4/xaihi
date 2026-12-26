@@ -33,10 +33,7 @@ pub(super) fn run(options: &Options) -> Result<(), Failure> {
     if options.offline {
         cmd.arg("--offline");
     }
-    cmd.env(
-        "XAIHI_DEFAULT_PROFILE",
-        include_str!("../../../tools/ake/perlica.toml"),
-    );
+    cmd.env_remove("XAIHI_DEFAULT_PROFILE");
     let status = cmd
         .status()
         .map_err(|e| Failure::input(format!("refresh requires Python 3.11+: {e}")))?;

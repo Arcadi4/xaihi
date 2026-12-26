@@ -2,12 +2,12 @@ pub(crate) mod diagnostics;
 pub(crate) mod effects;
 mod render;
 mod resources;
-use crate::common::command_label;
+use crate::lab::common::command_label;
 pub use render::render_analysis;
 use resources::Resources;
 use std::collections::BTreeMap;
-use xaihi_core::{
-    ActionCode, ActionRequirement, EventKind, Frame, SimInput, SimResult, SlotId, SLOT_COUNT,
+use xaihi_lab::{
+    ActionCode, ActionRequirement, EventKind, Frame, SLOT_COUNT, SimInput, SimResult, SlotId,
 };
 
 #[derive(Default)]
@@ -183,7 +183,7 @@ pub(crate) fn add_window_facts(
         let avg = if w.consumed == 0 {
             "-".to_string()
         } else {
-            crate::common::fmt_number(w.consume_delay_sum as f64 / f64::from(w.consumed))
+            crate::lab::common::fmt_number(w.consume_delay_sum as f64 / f64::from(w.consumed))
         };
         map.insert(
             format!("combo {slot} {action}"),

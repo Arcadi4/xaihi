@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use xaihi_core::{
-    ActionCode, EventKind, Frame, FrameSnapshot, Program, ResourceReason, ResourceScope, SimResult,
-    SlotId, StatusChangeKind, StatusId, StatusTarget, SLOT_COUNT,
+use xaihi_lab::{
+    ActionCode, EventKind, Frame, FrameSnapshot, Program, ResourceReason, ResourceScope,
+    SLOT_COUNT, SimResult, SlotId, StatusChangeKind, StatusId, StatusTarget,
 };
 
-use crate::common::{
+use crate::lab::common::{
     command_id_label, command_with_trigger, fmt_number, outcome_label, random_label,
     status_id_label, status_target_label,
 };

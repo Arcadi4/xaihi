@@ -1,7 +1,8 @@
 //! Shared checks for independent candidates, timing trials and continuous rounds.
 use super::{Failure, Pool};
+use crate::review::RoundLimits;
 use std::{collections::BTreeSet, fmt::Write};
-use xaihi_core::*;
+use xaihi_lab::*;
 
 #[derive(clap::Args, Default, PartialEq)]
 pub(crate) struct Limits {
@@ -24,30 +25,6 @@ pub(crate) struct Limits {
     /// Latest allowed action end, exclusive boundary
     #[arg(long)]
     deadline: Option<u32>,
-}
-
-#[derive(clap::Args, Default, PartialEq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct RoundLimits {
-    /// Minimum number of consumed combo windows
-    #[arg(long)]
-    min_combos: Option<u64>,
-    /// Maximum main switches
-    #[arg(long)]
-    max_switches: Option<usize>,
-    /// Maximum planned inputs, including explicit switch commands
-    #[arg(long)]
-    max_inputs: Option<usize>,
-}
-
-impl RoundLimits {
-    pub(crate) fn requirements(&self) -> research::Requirements {
-        research::Requirements {
-            min_combos: self.min_combos,
-            max_inputs: self.max_inputs,
-            max_switches: self.max_switches,
-        }
-    }
 }
 
 impl Limits {
@@ -181,7 +158,7 @@ impl<'a> Round<'a> {
                 issues.push(format!(
                     "{} {}",
                     c.id,
-                    crate::common::outcome_label(r, &c.outcome)
+                    crate::lab::common::outcome_label(r, &c.outcome)
                 ));
             }
         }

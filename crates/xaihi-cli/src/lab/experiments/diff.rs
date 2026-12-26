@@ -93,7 +93,7 @@ fn facts(p: &Program, r: &SimResult) -> BTreeMap<String, String> {
                 "status",
                 format!(
                     "{} {} stacks={stacks_after} until={}",
-                    crate::common::status_target_label(r, *target),
+                    crate::lab::common::status_target_label(r, *target),
                     p.status(*status).unwrap().id,
                     expires_at.map_or("-".into(), |f| f.to_string())
                 ),
@@ -119,7 +119,7 @@ fn facts(p: &Program, r: &SimResult) -> BTreeMap<String, String> {
 pub(crate) fn diff(cli: &Cli, old: &Path, new: &Path, details: bool) -> Result<(), Failure> {
     let (p, a) = prepare_axis(cli, old)?;
     // Both axes must use the same snapshot, even if a refresh replaces the file.
-    let b = crate::resolve_in(&crate::read_axis(cli, new)?, &p, new)?;
+    let b = crate::lab::resolve_in(&crate::lab::read_axis(cli, new)?, &p, new)?;
     if a.slots != b.slots
         || a.enemy != b.enemy
         || a.enemy_label != b.enemy_label
@@ -145,7 +145,7 @@ pub(crate) fn diff(cli: &Cli, old: &Path, new: &Path, details: bool) -> Result<(
         let input = build_input(&p, axis, RandomMode::Expected);
         let result = run_simulation(&input, |f| f.0 + 1 == input.end_frame.0)?;
         let mut map = facts(&p, &result);
-        crate::analyze::add_window_facts(&input, &result, &mut map);
+        crate::lab::analyze::add_window_facts(&input, &result, &mut map);
         let starts = result
             .commands
             .iter()

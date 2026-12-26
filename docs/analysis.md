@@ -1,12 +1,12 @@
 # 排轴分析与复现实验
 
-以下命令从仓库根目录运行。先执行 `cargo build --release -p xaihi-cli`。这些分析使用 expected 模式。佩丽卡数据来自[社区参考切片](data/perlica-r9.md)，其余示例使用合成输入。
+以下命令从仓库根目录运行。先执行 `cargo build --release -p xaihi-cli --features lab --target-dir target/lab`。这些分析使用 expected 模式。佩丽卡数据来自[社区参考切片](data/perlica-r9.md)，其余示例使用合成输入。
 
 ## 一次定位冷却冲突
 
 ```sh
-target/release/xaihi analyze --axis fixtures/axis/perlica-early.xai --compact
-target/release/xaihi explain --axis fixtures/axis/perlica-early.xai --command e2
+target/lab/release/xaihi analyze --axis fixtures/axis/perlica-early.xai --compact
+target/lab/release/xaihi explain --axis fixtures/axis/perlica-early.xai --command e2
 ```
 
 第二个窗口由 m2 打开，有效区间为 [489,639)。e2 等待期间先遇到动作占用 [400,506)，再遇到冷却 [506,706)，最后在 [706,750) 无有效窗口。若冷却不变，窗口右端至少要到 707。移动请求后仍需重新验证占用与资源。
@@ -16,8 +16,8 @@ target/release/xaihi explain --axis fixtures/axis/perlica-early.xai --command e2
 ## 逐段核查增益
 
 ```sh
-target/release/xaihi analyze --axis fixtures/axis/effects.xai --effects
-target/release/xaihi --pack effect-lab data show gear relay
+target/lab/release/xaihi analyze --axis fixtures/axis/effects.xai --effects
+target/lab/release/xaihi --pack effect-lab data show gear relay
 ```
 
 [合成包](../fixtures/packs/effect-lab.toml) 中，B 佩戴 relay。A 的 E 在 100 和 102 帧命中，按每次施法最多一次触发。B 的四次命中如下。
@@ -59,7 +59,7 @@ trigger = { source="ally", action="E", status="boost", once_per_cast=true }
 ## 比较改动
 
 ```sh
-target/release/xaihi diff --old fixtures/axis/perlica-early.xai --new fixtures/axis/perlica-aligned.xai
+target/lab/release/xaihi diff --old fixtures/axis/perlica-early.xai --new fixtures/axis/perlica-aligned.xai
 ```
 
 在同一进程下重新解析并比较两份完整 Program，使用同一模拟器、契约与随机模式。构筑、主控、初始资源、目标、轴长不一致时拒绝直接比较。按显式 ID 对齐，自动 ID 会警告。默认列出首个变化的起手与汇总指标，加 `--details` 输出命令、资源变化、窗口、冷却、命中和状态等指标。不同的声明顺序也会标出。没有差异仅适用于已比较指标。没有跨版本存档比较。
@@ -67,8 +67,8 @@ target/release/xaihi diff --old fixtures/axis/perlica-early.xai --new fixtures/a
 ## 连续复跑
 
 ```sh
-target/release/xaihi analyze --axis fixtures/axis/perlica-aligned.xai --cycles 3
-target/release/xaihi analyze --axis fixtures/axis/effects.xai --cycles 5
+target/lab/release/xaihi analyze --axis fixtures/axis/perlica-aligned.xai --cycles 3
+target/lab/release/xaihi analyze --axis fixtures/axis/effects.xai --cycles 5
 ```
 
 同一世界连续执行 2–100 轮。默认周期为轴长。可加 `--repeat-from ID`，该命令须有 at，之前声明的请求只执行一次，周期是 end 减去该命令的起手请求帧。后续声明的定帧请求必须位于重复区间。每轮的 when=ready 最早在该轮起点参与检查。旧请求会继续阻塞队列。
@@ -80,8 +80,8 @@ target/release/xaihi analyze --axis fixtures/axis/effects.xai --cycles 5
 ## 指定目标的局部搜索
 
 ```sh
-target/release/xaihi analyze --axis fixtures/axis/perlica-aligned.xai --timing m2 --range 467..601 --goal e2=706 --complete
-target/release/xaihi analyze --axis fixtures/axis/effects.xai --timing relay --range 0..101 --goal burst=0 --buff boost --complete
+target/lab/release/xaihi analyze --axis fixtures/axis/perlica-aligned.xai --timing m2 --range 467..601 --goal e2=706 --complete
+target/lab/release/xaihi analyze --axis fixtures/axis/effects.xai --timing relay --range 0..101 --goal burst=0 --buff boost --complete
 ```
 
 仅移动一个 at 请求，要求轴上所有命令都有显式 ID。range 两端均包含，最多 4096 个候选。每次从初始状态重跑，保留所有成功区间。tested-slack 只适用于包含原始点的已测区间。目标要求移动命令成功且目标命令在指定帧起手。complete 另要求所有命令受理且动作不越界。buff 要求目标动作完整、至少命中一次、每次命中均读取该攻击修正。
@@ -91,7 +91,7 @@ target/release/xaihi analyze --axis fixtures/axis/effects.xai --timing relay --r
 ## 命中参考记录
 
 ```sh
-target/release/xaihi analyze --axis fixtures/axis/effects.xai --verify-hits fixtures/expected/effects.hits
+target/lab/release/xaihi analyze --axis fixtures/axis/effects.xai --verify-hits fixtures/expected/effects.hits
 ```
 
 读取[完整有序记录](../fixtures/expected/effects.hits)，首行指定包、帧率和 expected，随后每行给出帧、命令 ID、参考伤害、绝对误差。允许空行和 # 注释。首个缺失、多余、时序、顺序或数值偏差返回非零退出码。误差比较使用未格式化数值。

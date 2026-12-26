@@ -108,11 +108,14 @@ pub(crate) fn timing(
         let failure = failure.or_else(|| {
             if limits.active() {
                 static_failure.clone().or_else(|| {
-                    crate::planning::Round::single(&r, crate::analyze::combo_totals(&trial, &r).0)
-                        .check(&r, limits)
-                        .issues
-                        .into_iter()
-                        .next()
+                    crate::lab::planning::Round::single(
+                        &r,
+                        crate::lab::analyze::combo_totals(&trial, &r).0,
+                    )
+                    .check(&r, limits)
+                    .issues
+                    .into_iter()
+                    .next()
                 })
             } else {
                 None
@@ -126,12 +129,21 @@ pub(crate) fn timing(
     if let Some(name) = &options.buff {
         println!("required buff={name} on every goal hit");
     }
-    println!("pack={} expected move={id} current={current} goal={goal}.start={want} complete={} tested={} inclusive [{start},{end}]",input.program.pack_id,options.complete,end-start+1);
+    println!(
+        "pack={} expected move={id} current={current} goal={goal}.start={want} complete={} tested={} inclusive [{start},{end}]",
+        input.program.pack_id,
+        options.complete,
+        end - start + 1
+    );
     if options.robust {
         let valid = spans.iter().filter(|(_, _, r)| r.is_none());
         if let Some(best) = valid.clone().map(|(a, b, _)| (b - a) / 2).max() {
             for (a, b, _) in valid.filter(|(a, b, _)| (b - a) / 2 == best) {
-                println!("best tested symmetric margin={best} candidates=[{},{}] within requested constraints",a+best,b-best);
+                println!(
+                    "best tested symmetric margin={best} candidates=[{},{}] within requested constraints",
+                    a + best,
+                    b - best
+                );
             }
         }
     }

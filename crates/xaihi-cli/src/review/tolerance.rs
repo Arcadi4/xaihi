@@ -1,5 +1,7 @@
 //! Probe one explicit input at a time. Both sources pass through the same review.
-use super::{Checks, Observation, endaxis, native};
+#[cfg(feature = "lab")]
+use super::native;
+use super::{Checks, Observation, endaxis};
 use crate::{Cli, Failure};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -13,6 +15,7 @@ pub(crate) struct Options {
 
 #[derive(clap::Subcommand)]
 enum Source {
+    #[cfg(feature = "lab")]
     /// Replay each offset of the selected at= commands in the native simulator
     Native {
         #[arg(long)]
@@ -102,15 +105,16 @@ impl<'a> Scan<'a> {
     }
 }
 
-pub(crate) fn run(cli: &Cli, options: &Options) -> Result<(), Failure> {
+pub(crate) fn run(_cli: &Cli, options: &Options) -> Result<(), Failure> {
     let result = match &options.source {
+        #[cfg(feature = "lab")]
         Source::Native {
             axis,
             steps,
             radius,
             cycles,
             checks,
-        } => native::scan(cli, axis, steps, *radius, *cycles, checks)?,
+        } => native::scan(_cli, axis, steps, *radius, *cycles, checks)?,
         Source::Endaxis { report, checks } => endaxis::scan(report, checks)?,
     };
     println!("{result}");

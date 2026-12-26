@@ -1,10 +1,10 @@
 use std::path::Path;
 
-use xaihi_core::{ActionCode, Program, SlotId};
+use xaihi_lab::{ActionCode, Program, SlotId};
 
-use crate::action_facts::action_fact_lines;
-use crate::common::fmt_number;
-use crate::xai::ResolvedAxis;
+use crate::lab::action_facts::action_fact_lines;
+use crate::lab::common::fmt_number;
+use crate::lab::xai::ResolvedAxis;
 
 pub(crate) fn render_inspect(
     program: &Program,
@@ -79,7 +79,7 @@ pub(crate) fn render_inspect(
             }
         ));
         for gear in &slot.gears {
-            out.push_str(&crate::analyze::effects::gear_rule(
+            out.push_str(&crate::lab::analyze::effects::gear_rule(
                 program,
                 program.gear(*gear).unwrap(),
             ));

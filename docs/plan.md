@@ -2,16 +2,18 @@
 
 ## 当前优先级 · 2026-12-26
 
-新增能力先问它能帮助玩家做什么选择，以及哪种实验可以推翻预期。能从已有回执得出答案时，优先复用回执。需要战斗重算时优先调用覆盖该机制的独立后端。详见[设计分工](backends.md)。
+新增能力先问它能帮助玩家做什么选择，以及哪种实验可以推翻预期。能从已有回执得出答案时，优先复用回执。需要战斗重算时只采用支持该机制的外部后端，本地缺少回执时标为待验证。详见[设计分工](backends.md)。
 
 | 顺序 | 研究问题 | 验收条件 |
 | --- | --- | --- |
+| 已交付 | 日常使用是否需要维护第二套战斗结算 | 标准版的依赖树不含实验模拟器，图鉴可以独立构建 |
+| 已交付 | 敌人退场后，剩余输入能否证明循环 | 区分死亡与木桩血量耗尽，旧报告缺证据时标记未知 |
 | 已交付 | 这条轴符合玩家的操作要求吗 | 两种来源共用逐轮约束，执行失败、条件不符和证据缺失能区分 |
 | 已交付 | 哪一步最怕按早或按晚 | 逐帧测出连续区间，保留两侧首个反例，原轴失败时不声称有余量 |
 | 下一步 | 两个动作单独能动，一起动会断吗 | Agent 指定两个动作和预算，给出已测组合与最小反例，未测格点保持未知 |
 | 后续 | 多一次切人或少一段普攻，能换来多少容错 | 同一后端、相同构筑和战斗条件下并列比较输入、连携、技力和余量，保留原始回执，由 Agent 取舍 |
 
-原生模拟器维护既有语义与兼容性。新增机制需要能隔离的研究问题、最小样例和反例，例如某个活动如何改变连携窗口。常规干员脚本、完整伤害乘区和编辑器不列为平行重建目标。上游能力不足时明确证据缺口，独立假设实验只对声明的规则生效。
+**维护范围**　只维护配队与研究、场景与实验设计、约束验收、报告适配和证据质量。常规干员脚本、完整伤害管线、技能分支、装备结算与编辑器均由外部环境负责。新版本只核对图鉴、映射与接口兼容。外部未覆盖的机制明确标为未知。`xaihi-lab` 保留旧格式与可复现实验，冻结战斗覆盖范围。
 
 ## 原生模拟阶段记录
 
@@ -85,11 +87,11 @@ flowchart TD
 
 | 现有入口 | 拟保留的职责 | 应移出的职责 |
 | --- | --- | --- |
-| [sim.rs](../crates/xaihi-core/src/sim.rs) | 主循环、阶段顺序、状态所有权 | 命令条件、效果生命周期、命中结算按用例逐步提取 |
-| [defs.rs](../crates/xaihi-core/src/defs.rs) 与 [event.rs](../crates/xaihi-core/src/event.rs) | 类型化定义、结果和因果引用 | 文案、数据来源格式、角色特例 |
+| [sim.rs](../crates/xaihi-lab/src/sim.rs) | 主循环、阶段顺序、状态所有权 | 命令条件、效果生命周期、命中结算按用例逐步提取 |
+| [defs.rs](../crates/xaihi-lab/src/defs.rs) 与 [event.rs](../crates/xaihi-lab/src/event.rs) | 类型化定义、结果和因果引用 | 文案、数据来源格式、角色特例 |
 | [toml_fixture.rs](../crates/xaihi-pack/src/toml_fixture.rs) | 外部格式、引用校验、转换 | 运行期规则判断 |
-| [xai.rs](../crates/xaihi-cli/src/xai.rs) | 轴语言入口 | 将文本解析与构筑解析分开，保留行列诊断 |
-| [analyze.rs](../crates/xaihi-cli/src/analyze.rs) | 从已发生事件生成可复用指标 | 文本格式归渲染模块，规则判定留在内核 |
+| [xai.rs](../crates/xaihi-cli/src/lab/xai.rs) | 轴语言入口 | 将文本解析与构筑解析分开，保留行列诊断 |
+| [analyze.rs](../crates/xaihi-cli/src/lab/analyze.rs) | 从已发生事件生成可复用指标 | 文本格式归渲染模块，规则判定留在内核 |
 | [main.rs](../crates/xaihi-cli/src/main.rs) | 参数与流程编排、错误出口 | 多次模拟、可比性和目标判断交给可单测的函数 |
 
 先用现有 crate 下的 Rust 模块。只有出现第二个独立调用方或明确的依赖冲突时再拆 crate。避免为假设中的扩展提前引入脚本虚拟机、插件系统或全局事件总线。对照 [Endaxis](https://github.com/muri9/Endaxis) 的轨道、依赖连线和数据编辑方式，分别落实为区间查询、触发因果和输入校验。参考工具的行为不能替代客户端证据。
@@ -117,7 +119,7 @@ flowchart TD
 **首个回归案例**
 
 ```sh
-cargo build -p xaihi-cli
+cargo build -p xaihi-cli --features lab
 target/debug/xaihi analyze --axis fixtures/axis/perlica-early.xai --compact
 for id in e1 m2 e2; do
   target/debug/xaihi explain --axis fixtures/axis/perlica-early.xai --command "$id"
@@ -233,7 +235,7 @@ done
 
 ```sh
 cargo fmt --all --check
-cargo test --workspace
+cargo test --workspace --all-features
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 

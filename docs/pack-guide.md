@@ -1,5 +1,7 @@
 # 从合成样包接入数据
 
+本文仅用于[可选实验版](lab.md)。标准版更新图鉴无需新增模拟映射。
+
 复制 [最小样包](../fixtures/packs/minimal-example.toml) 到独立目录。文件名取 pack_id 加 .toml。先只放一个包，运行 `xaihi --pack-dir DIR data pool`。带联动机制的完整例子见 [orbit](../fixtures/challenge/input/orbit.toml)。加载器定义在 [toml_fixture.rs](../crates/xaihi-pack/src/toml_fixture.rs)。
 
 | 位置 | 字段和口径 |

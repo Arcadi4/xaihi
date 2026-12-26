@@ -9,16 +9,15 @@ cargo build --release --locked
 target/release/xaihi data refresh
 target/release/xaihi data refresh --offline
 python3 -B tools/ake/import_ake.py --offline
-target/release/xaihi --pack-dir target/ake/generated/packs data pool
-target/release/xaihi --pack-dir target/ake/generated/packs evaluate --axis fixtures/axis/perlica-basic.xai
+target/release/xaihi --bundle target/ake/generated/endfield.xaip data evidence summary
 python3 -B -m unittest discover -s tools/ake
 ```
 
 ## 刷新范围
 
-`data refresh` 只刷新当前工作目录下的 `.xaihi/ake/`，不改模拟包、轴和其他文件格式。原样保存 manifest.json、asset-sync-index.json、public/.../TableCfg/ 下的八张表和 public/Json/ 下映射引用的 SkillData、BuffData。默认不拉图片和未引用的战斗资源。每次联网重新获取两份清单，downloaded 仅统计重新下载的数据文件。下载或校验失败时不发布待写入内容。文件逐个替换，请勿并发写入同一缓存。
+`data refresh` 只刷新当前工作目录下的 `.xaihi/ake/`，不改模拟包、轴和其他文件格式。原样保存 manifest.json、asset-sync-index.json、public/.../TableCfg/ 下的八张表和 public/Json/ 下映射引用的 SkillData、BuffData。默认只拉清单与八张表，不需要任何参考干员的模拟脚本。只有显式指定 `--profile` 才额外读取映射中的技能与效果资源。每次联网重新获取两份清单，downloaded 仅统计重新下载的数据文件。下载或校验失败时不发布待写入内容。文件逐个替换，请勿并发写入同一缓存。
 
-刷新与离线导入可传相同的 --cache、--profile 和 --version。优先级为命令行版本、配置中的 version、清单最新版本。历史版本若只在刷新时指定，离线导入也需显式传入。日常本地查询与模拟不会自动联网，仍按原有 --pack-dir 或 XAIHI_PACK_DIR 选择 TOML。
+刷新与离线导入可传相同的 --cache、--profile 和 --version。优先级为命令行版本、配置中的 version、清单最新版本。历史版本若只在刷新时指定，离线导入也需显式传入。日常本地查询不会自动联网。
 
 ## 本地配队查询
 
@@ -39,17 +38,19 @@ xaihi data roster --include 佩丽卡,艾维文娜 --compact --combo-only
 
 ## 怎样读输出
 
-- `target/ake/generated/endfield.xaip` 由 import_ake.py 从同一组已校验输入构建，包含名单、目录、来源报告和可模拟包。见 [XAIP v1](../xaip.md)。单独刷新原始缓存不会修改已生成的快照。
+- `target/ake/generated/endfield.xaip` 由 import_ake.py 从同一组已校验输入构建，默认包含名单、目录和来源报告，`programs` 为空。见 [XAIP v1](../xaip.md)。单独刷新原始缓存不会修改已生成的快照。
 
 - `.xaihi/ake/roster.json` 由 refresh 在本地生成，含版本、干员 ID、中文名称、技能组类型、说明与技能 ID。--offline 也可重建。技能组类型 0、1、2、3 在当前映射中分别对应普攻、战技、终结技、连携技。保留数值占位符，缺失说明留空。仅供筛选，不能证明具体轴成立。
 - 冷却（秒）与消耗取自 SkillPatchTable，等级取刷新配置的 rank。按技能组 ID 列表顺序用斜线分隔，详细模式会列出每段 ID。零值只对应当前分支。例如当前等级 9 的洛茜连携为 15 秒和 0 秒，不能据此推断整组可无冷却重复。旧索引仍可读说明，缺失或不唯一的补丁显示未知。用 data refresh --offline 可从已有原表重建。
 
 - `target/ake/generated/catalog.json` 按原始 ID 索引干员、指定等级技能参数、武器、装备和套装。保留原始枚举与黑板键。语言表 ID 可超出 JavaScript 安全整数范围，读取原表时保留整数精度。
 - `target/ake/generated/report.json` 记录 TableCfg 版本、共享索引修订、实际使用文件及 MD5、配置、技能补丁与时序证据。TableCfg 固定版本不锁定共享资产。需要重放旧结果时一并保留 cache，使用 --offline。另一个版本应使用独立的 --cache 和 --out 目录。
-- `target/ake/generated/packs/perlica-r9.toml` 是现有 schema 1 可执行包。须指定 --pack-dir，省略时仍使用仓库旧参考包。两者保留同一 pack_id 以复用相同轴，勿放在同一目录。
-- 上游快照中 38 条成长记录关联 391 个不同技能 ID，均找到等级 9 补丁和 SkillData 索引项。另有 88 条武器记录、291 条装备记录、24 个套装。数量包含变体等原始记录，不推断可玩数量。仅拉取映射用到的 7 个 SkillData 和 1 个 BuffData 正文。
+- 仅在使用 `--profile tools/ake/perlica.toml` 时生成 `target/ake/generated/packs/perlica-r9.toml`。使用[实验版](../lab.md)加载。须指定 --pack-dir，省略时仍使用仓库旧参考包。两者保留同一 pack_id 以复用相同轴，勿放在同一目录。
+- 上游快照中 38 条成长记录关联 391 个不同技能 ID，均找到等级 9 补丁和 SkillData 索引项。另有 88 条武器记录、291 条装备记录、24 个套装。数量包含变体等原始记录，不推断可玩数量。旧佩丽卡配置额外拉取映射用到的 7 个 SkillData 和 1 个 BuffData 正文。
 
-## 如何新增映射
+## 旧实验程序的映射
+
+本节仅供复现实验。新增图鉴干员无需执行本节操作。标准版不依赖程序表，也不会执行这些映射。
 
 优先复制[单文件配置](../../tools/ake/physical.toml)，用 `--profile` 指定。新增一个只验证战技直接命中的秋栗，可在文件末尾追加以下内容。
 

@@ -5,7 +5,7 @@ description: 根据玩家干员、装备库存和操作偏好，使用 xaihi CLI
 
 # xaihi 配队与排轴
 
-如果提供了 `.xaip`，下文查询和模拟均使用 `xaihi --bundle 文件.xaip` 替换 `xaihi`。不要刷新只读包或混用 --pack-dir、--cache。能查询的干员未必能模拟。
+如果提供了 `.xaip`，仅在查询图鉴和来源时使用 `xaihi --bundle 文件.xaip` 替换 `xaihi`。不要刷新只读包或混用 --cache。图鉴不提供战斗结算。
 
 ## 只问配队时，到这里就可以完成
 
@@ -28,10 +28,8 @@ description: 根据玩家干员、装备库存和操作偏好，使用 xaihi CLI
 - 逐步核对起始资源和事件 → 谁可手动发动 → 谁实际命中 → 谁得分。区分伤害、附加效果、后续独立事件读取旧状态。规则含糊就分情况说。冷却只是最短间隔。核对状态到期、消耗、落空与得分上限，不凭静态描述承诺周期或满分。治疗量、生命阈值、控制免疫、触发条件分别判断。可发动不等于自动施放。区分必定生效、延迟生效和随机追加，保留装备、持有物与命中前提。
 - 直接给一队四人、主控、一条启动路径、失败补救和代价。日常优先生存、聚怪、少切换。简答约 250 字，复杂题按需展开。无需复述名单或列备选。注明技能文本推演、未模拟。到此结束。
 
-## 配装、排轴和模拟
+## 配装、排轴和战斗验证
 
-已有复跑报告时直接用 `xaihi review endaxis --report report.json`，无需加载外部代码。原生包规则用 `xaihi review native --axis plan.xai --cycles 3`。两者按玩家要求选加 `--min-combos`、`--max-inputs`、`--max-switches` 和 `--no-sp-loss`。看 `origin`、`ok`、`firstProblem` 和 `violations`。别跨内核比较伤害或将一边的结论套到另一边。
+配队之外的任务按需读 [rotation.md](rotation.md)，或运行 `xaihi guide`。玩家确定约束，Agent 选择打法。战斗交由独立 Endaxis 环境结算。缺少战斗回执就只给计划与待验证条件，不用合成模型替代。
 
-玩家在问轴能早按、晚按多少时，用 `xaihi tolerance native` 或 `xaihi tolerance endaxis`，按 [rotation.md](rotation.md) 读取连续余量。普通配队不用跑逐帧实验。
-
-仅当玩家明确要求配装、生成战斗轴、比较模拟结果或检查时间窗口时，先读同目录 [rotation.md](rotation.md)。只有本文件和 CLI 时，运行 `xaihi guide` 可读取相同指南。若输出截断，可用 `xaihi guide | sed -n '41,80p'` 按段读取。遵守数据包的支持范围，不用合成结果替代实战证据。
+已有报告时直接用 `xaihi review endaxis --report report.json`。已有逐帧样本时用 `xaihi tolerance endaxis --report offsets.json`。按需要加 `--min-combos`、`--max-inputs`、`--max-switches` 和 `--no-sp-loss`。核对来源、目标有效性、首个异常和各轮条件再下结论。明确要求旧 `.xai` 或合成规则实验时才转到实验版 `xaihi lab-guide`。

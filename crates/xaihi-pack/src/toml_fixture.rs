@@ -3,10 +3,10 @@ use std::fs;
 use std::path::Path;
 
 use serde::Deserialize;
-use xaihi_core::{
-    ActionCode, ActionDef, ActionRequirement, ClockDomain, CooldownDeltaDef, CritSpec,
-    EffectTarget, EnemyDef, GearDef, HitDef, OperatorDef, Program, ReactionDef, SetDef, SpRegen,
-    StackPolicy, StatusApplyDef, StatusDef, StatusId, ACTION_COUNT,
+use xaihi_lab::{
+    ACTION_COUNT, ActionCode, ActionDef, ActionRequirement, ClockDomain, CooldownDeltaDef,
+    CritSpec, EffectTarget, EnemyDef, GearDef, HitDef, OperatorDef, Program, ReactionDef, SetDef,
+    SpRegen, StackPolicy, StatusApplyDef, StatusDef, StatusId,
 };
 
 use crate::PackError;
@@ -420,7 +420,7 @@ fn convert_fixture(fixture: FixtureProgram) -> Result<Program, PackError> {
                             other => {
                                 return Err(PackError::new(format!(
                                     "{context} has unknown status target '{other}'"
-                                )))
+                                )));
                             }
                         };
                         applies.push(StatusApplyDef {
@@ -445,7 +445,7 @@ fn convert_fixture(fixture: FixtureProgram) -> Result<Program, PackError> {
                         final_strike: hit.final_strike,
                     });
                 }
-                segments.push(xaihi_core::SegmentDef {
+                segments.push(xaihi_lab::SegmentDef {
                     duration: segment.duration,
                     hits,
                 });
@@ -498,7 +498,7 @@ fn convert_fixture(fixture: FixtureProgram) -> Result<Program, PackError> {
             .trigger
             .map(|t| {
                 let context = format!("gear '{}' trigger", item.id);
-                Ok::<_, PackError>(xaihi_core::HitTrigger {
+                Ok::<_, PackError>(xaihi_lab::HitTrigger {
                     requires_status: t
                         .requires_status
                         .map(|id| resolve_status(&status_map, &id, &context))
@@ -513,7 +513,7 @@ fn convert_fixture(fixture: FixtureProgram) -> Result<Program, PackError> {
                         _ => {
                             return Err(PackError::new(format!(
                                 "{context}: source must be ally or self"
-                            )))
+                            )));
                         }
                     },
                     status: resolve_status(&status_map, &t.status, &context)?,
@@ -603,7 +603,7 @@ fn convert_fixture(fixture: FixtureProgram) -> Result<Program, PackError> {
         timeline: fixture
             .timeline
             .into_iter()
-            .map(|i| xaihi_core::timeline::Interval {
+            .map(|i| xaihi_lab::timeline::Interval {
                 start: i.start,
                 end: i.end,
                 lock_inputs: i.lock_inputs,
@@ -703,11 +703,16 @@ poise = 10.0
     #[test]
     fn reject_invalid_imports() {
         for extra in [
-           "[[timeline]]\nstart=4\nend=4",
-           "[[timeline]]\nstart=1\nend=4\n[[timeline]]\nstart=3\nend=5",
-           "[[operators]]\nid='alpha'\nname='Again'\nattack=1.0",
-           "[[reactions]]\nid='test'\ntrigger_tag='tag'\nthreshold=1\nconsume=1\nresult_status='absent'",
-        ]{ assert!(parse_toml_program(&format!("{MINIMAL_PACK}\n{extra}")).is_err(),"{extra}");}
+            "[[timeline]]\nstart=4\nend=4",
+            "[[timeline]]\nstart=1\nend=4\n[[timeline]]\nstart=3\nend=5",
+            "[[operators]]\nid='alpha'\nname='Again'\nattack=1.0",
+            "[[reactions]]\nid='test'\ntrigger_tag='tag'\nthreshold=1\nconsume=1\nresult_status='absent'",
+        ] {
+            assert!(
+                parse_toml_program(&format!("{MINIMAL_PACK}\n{extra}")).is_err(),
+                "{extra}"
+            );
+        }
         for invalid in [
             "duration=0",
             "duration=1, hits=[{at=1,coeff=1.0}]",

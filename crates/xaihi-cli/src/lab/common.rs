@@ -1,4 +1,4 @@
-use xaihi_core::{
+use xaihi_lab::{
     BlockReason, CommandOutcome, CommandResult, CommandTrigger, NotReachedReason, Program,
     RandomMode, SimResult, StatusId, StatusTarget,
 };
@@ -23,11 +23,11 @@ pub(crate) fn trigger_label(trigger: CommandTrigger) -> String {
 
 pub(crate) fn command_label(command: &CommandResult) -> String {
     match command.code {
-        xaihi_core::CommandCode::Action(action) => match command.slot {
+        xaihi_lab::CommandCode::Action(action) => match command.slot {
             Some(slot) => format!("{} {}", action.as_str(), slot),
             None => action.as_str().to_string(),
         },
-        xaihi_core::CommandCode::Switch => match command.target {
+        xaihi_lab::CommandCode::Switch => match command.target {
             Some(target) => format!("X {target}"),
             None => "X".to_string(),
         },
@@ -75,7 +75,7 @@ pub(crate) fn block_reason_label(reason: &BlockReason) -> String {
     }
 }
 
-pub(crate) fn command_id_label(result: &SimResult, command: xaihi_core::CommandId) -> String {
+pub(crate) fn command_id_label(result: &SimResult, command: xaihi_lab::CommandId) -> String {
     result
         .commands
         .get(command.0)

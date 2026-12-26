@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use xaihi_core::{ActionCode, GearId, Program, SlotId, SLOT_COUNT};
+use xaihi_lab::{ActionCode, GearId, Program, SLOT_COUNT, SlotId};
 
-use crate::common::fmt_number;
-use crate::xai::ResolvedAxis;
+use crate::lab::common::fmt_number;
+use crate::lab::xai::ResolvedAxis;
 
 #[derive(Clone, Debug)]
 pub struct GearOverride {
@@ -30,7 +30,7 @@ pub fn parse_overrides(
             _ => {
                 return Err(format!(
                     "invalid slot '{slot_text}' in --slot '{input}' (expected A-D)"
-                ))
+                ));
             }
         };
         let index = slot.index().expect("validated slot letter");
