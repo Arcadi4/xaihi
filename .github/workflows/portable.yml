@@ -1,0 +1,43 @@
+name: Portable CLI
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm, windows-2025, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Build locked CLI
+        shell: bash
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup override set 1.100.0
+          cargo build --locked --release -p xaihi-cli
+      - name: Package CLI, Skill and data tools
+        shell: bash
+        run: |
+          python -m pip install --only-binary=:all: pyinstaller==6.22.3
+          python -B tools/dist/package.py
+          python -B tools/dist/check.py target/dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portable-${{ matrix.os }}
+          path: target/dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5

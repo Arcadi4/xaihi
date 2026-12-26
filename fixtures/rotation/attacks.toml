@@ -1,0 +1,11 @@
+# Extra SkillData for the normal attack chain in auto.axis and tactics.axis.
+rank = 9
+[[operators]]
+id = "mimino"
+source_id = "chr_0039_mimino"
+[[operators.actions]]
+code = "M"
+skill_ids = [
+  "chr_0039_mimino_attack1", "chr_0039_mimino_attack2", "chr_0039_mimino_attack3",
+  "chr_0039_mimino_attack4", "chr_0039_mimino_attack5",
+]

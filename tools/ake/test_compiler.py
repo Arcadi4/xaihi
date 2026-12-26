@@ -15,7 +15,7 @@ HEAD = "team 甲 乙 丙 丁\nperiod 10s\n"
 BODY = "0f 甲/战技:mark 挂印记\n+0.05s 乙/连携\n? 丙/连携 等受击\n"
 
 
-def inputs():
+def tables():
     growth = {}
     for name in "甲乙丙丁":
         tag = "<#ba.new>新印记</>"
@@ -43,7 +43,12 @@ def inputs():
                                      s=dict(SkillPatchDataBundle=[patch("s",1,"受击后触发")])))
     growth["甲"]["skillGroupMap"]["attack"] = group(0, ["段1","段2","段3"], "普攻")
     growth["乙"]["skillGroupMap"]["attack"] = group(0, ["乙1"], "普攻")
-    rows = roster(growth, {})
+    return dict(CharGrowthTable=growth, **gear)
+
+
+def inputs():
+    gear = tables()
+    rows = roster(gear["CharGrowthTable"], {})
     basic = next(s for s in rows["甲"]["skills"] if s["type"] == 0)
     basic["basicSequence"] = dict(sharedRevision="r", steps=[
         dict(id="段1", offset=0), dict(id="段2", offset=12), dict(id="段3", offset=31)])

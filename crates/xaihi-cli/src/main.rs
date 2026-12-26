@@ -37,6 +37,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Prepare the local catalog once. Reuse an existing index without networking
+    Init {
+        /// Rebuild a missing index only from cached tables
+        #[arg(long)]
+        offline: bool,
+    },
     /// Advanced rotation experiments and external battle reports
     Guide,
     /// Compile a text rotation into a checked team sheet, without simulating
@@ -114,6 +120,7 @@ fn main() -> ExitCode {
 
 fn run(cli: &Cli) -> Result<ExitCode, Failure> {
     match &cli.command {
+        Command::Init { offline } => refresh::init(*offline, cli.bundle.as_deref()),
         Command::Guide => {
             print!("{}", include_str!("../../../skills/xaihi/rotation.md"));
             Ok(())

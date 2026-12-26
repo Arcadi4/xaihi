@@ -399,7 +399,7 @@ def refresh(source, profile):
     save(source.cache / "roster.json", encoded)
 
 
-if __name__ == "__main__":
+def main():
     import argparse
     import tomllib
 
@@ -410,7 +410,7 @@ if __name__ == "__main__":
     parser.add_argument("--profile", type=Path)
     args = parser.parse_args()
     try:
-        text = args.profile.read_text() if args.profile else os.environ.get("XAIHI_DEFAULT_PROFILE")
+        text = args.profile.read_text(encoding="utf-8") if args.profile else os.environ.get("XAIHI_DEFAULT_PROFILE")
         profile = catalog_profile() if text is None else tomllib.loads(text)
         source = Source(args.cache, args.version or profile.get("version"), args.offline)
         refresh(source, profile)
@@ -418,3 +418,7 @@ if __name__ == "__main__":
               f"verified={len(source.used)} downloaded={source.downloaded} cache={args.cache}")
     except (KeyError, ValueError, TypeError, OSError) as error:
         parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()

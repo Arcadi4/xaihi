@@ -39,7 +39,7 @@ def check_entry(row):
 def relation_rules(cache=None, version=None, rank=None):
     # The CLI embeds the same production files; a source checkout is not required.
     rules = tomllib.loads(RELATION_TOML if "RELATION_TOML" in globals() else
-                          Path(__file__).with_suffix(".toml").read_text())
+                          Path(__file__).with_suffix(".toml").read_text(encoding="utf-8"))
     rules["entries"] = {}
     rules["used"] = set()
     path = cache / "mechanism-facts.json" if cache else None

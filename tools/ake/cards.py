@@ -89,10 +89,14 @@ def cards(index, compact=False, combo=False, overview=False, sheet=False, mechan
                 gear=index.get("gear", []) if sheet else [])
 
 
-if __name__ == "__main__":
-    # Private Python -I -c entry point. Rust owns option parsing and selection.
+def main():
+    # Rust owns option parsing and selection.
     try:
         index = json.loads(Path(sys.argv[1]).read_bytes())
         print(json.dumps(cards(index, **dict.fromkeys(sys.argv[2:], True)), ensure_ascii=False))
     except (KeyError, TypeError, ValueError, OSError) as e:
         sys.exit(f"invalid roster.json ({e}), run data refresh --offline")
+
+
+if __name__ == "__main__":
+    main()

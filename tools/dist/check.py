@@ -1,0 +1,76 @@
+"""Run the extracted CLI from a clean workspace without Python or curl on PATH."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ake"))
+from source import TABLES
+from test_compiler import tables, HEAD, BODY
+
+
+def cache(path):
+    inputs = tables()
+    folder = path / "tables"
+    folder.mkdir(parents=True)
+    meta = dict(schemaVersion=1, latest="v", versions=[dict(id="v", tableCfgPath="tables")])
+    (path / "manifest.json").write_text(json.dumps(meta))
+    files = {}
+    for key in TABLES:
+        data = json.dumps(inputs.get(key, {})).encode()
+        name = key + ".json"
+        (folder / name).write_bytes(data)
+        files[name] = dict(version="v", size=len(data), md5=hashlib.md5(data, usedforsecurity=False).hexdigest())
+    index = dict(schemaVersion=2, revision="r", datasets=dict(json=dict(root="shared", files={})),
+                 tableCfgData=dict(versions=dict(v=dict(root="tables", files=files))))
+    (path / "asset-sync-index.json").write_text(json.dumps(index))
+
+
+def check(archive):
+    with tempfile.TemporaryDirectory(prefix="xaihi 验收 ") as tmp:
+        if archive.suffix == ".zip":
+            shutil.unpack_archive(archive, tmp)
+        else:
+            shutil.unpack_archive(archive, tmp, filter="data")
+        root, = Path(tmp).iterdir()
+        cli = root / ("xaihi.exe" if os.name == "nt" else "xaihi")
+        assert not (root / ".xaihi").exists()
+        for name in ["SKILL.md", "rotation.md", "lab.md", "agents/openai.yaml", "LICENSE"]:
+            assert (root / ".agents/skills/xaihi" / name).is_file()
+        for name in ["tools/endaxis/run.mjs", "fixtures/rotation/mimino.axis", "fixtures/rotation/attacks.toml",
+                     "start.cmd" if os.name == "nt" else "start.command"]:
+            assert (root / name).is_file()
+
+        def run(*args, expect=0):
+            p = subprocess.run([cli, *args], cwd=root, capture_output=True, encoding="utf-8",
+                               env={**os.environ, "PATH": ""}, timeout=40)
+            assert p.returncode == expect, (p.args, p.stderr, p.stdout[:250])
+            return p.stdout
+
+        run("init", "--offline", expect=1)
+        assert not (root / ".xaihi/ake/roster.json").exists()
+        cache(root / ".xaihi/ake")
+        assert "图鉴已就绪" in run("init", "--offline")
+        owned = root / ".xaihi/owned.txt"
+        owned.write_text("甲\n", encoding="utf-8")
+        index = root / ".xaihi/ake/roster.json"
+        previous = index.stat().st_mtime_ns
+        assert "图鉴已就绪" in run("init")
+        assert previous == index.stat().st_mtime_ns and owned.read_bytes().strip().decode() == "甲"
+        assert "甲" in run("data", "roster", "--owned", "--names")
+        assert "乙" in run("data", "roster", "--include", "甲,乙,丙,丁")
+        (root / "测试 轴.axis").write_text(HEAD + BODY, encoding="utf-8")
+        assert json.loads(run("compile", "测试 轴.axis"))["ok"]
+        index.write_bytes(b"corrupt")
+        run("init", expect=1)
+        assert index.read_bytes() == b"corrupt"
+        print(archive.name, "OK")
+
+
+if __name__ == "__main__":
+    for file in sys.argv[1:]:
+        check(Path(file))

@@ -10,7 +10,6 @@ use crate::Failure;
 use std::{
     collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
-    process::Command,
 };
 use xaihi_pack::xaip::{Card, Roster, View, XaipPackSource};
 
@@ -72,24 +71,24 @@ impl Options {
 }
 
 fn cached(cache: Option<&Path>, view: View) -> Result<Roster, Failure> {
-    let out = Command::new("python3")
-        .args(["-I", "-c", include_str!("../../../tools/ake/cards.py")])
-        .arg(cache.unwrap_or(Path::new(".xaihi/ake")).join("roster.json"))
-        .args(match view {
-            View::Full => &[][..],
-            View::Sheet => &["sheet"],
-            View::Mechanics => &["mechanics"],
-            View::Overview => &["overview"],
-            View::Compact => &["compact"],
-            View::Combo => &["combo"],
-            View::ComboCompact => &["combo", "compact"],
-        })
-        .output()
-        .map_err(|e| Failure::input(format!("roster requires python3: {e}")))?;
-    if !out.status.success() {
-        return Err(Failure::input(String::from_utf8_lossy(&out.stderr).trim()));
-    }
-    serde_json::from_slice(&out.stdout).map_err(|e| {
+    let mut args = vec![
+        cache
+            .unwrap_or(crate::refresh::cache())
+            .join("roster.json")
+            .into_os_string(),
+    ];
+    let flags = match view {
+        View::Full => &[][..],
+        View::Sheet => &["sheet"],
+        View::Mechanics => &["mechanics"],
+        View::Overview => &["overview"],
+        View::Compact => &["compact"],
+        View::Combo => &["combo"],
+        View::ComboCompact => &["combo", "compact"],
+    };
+    args.extend(flags.iter().map(std::ffi::OsString::from));
+    let out = crate::refresh::worker("cards", include_str!("../../../tools/ake/cards.py"), &args)?;
+    serde_json::from_slice(&out).map_err(|e| {
         Failure::input(format!(
             "invalid roster.json ({e}), run data refresh --offline"
         ))
@@ -113,7 +112,11 @@ fn load(options: &Options, bundle: Option<&Path>) -> Result<Roster, Failure> {
     read(bundle, options.cache.as_deref(), view)
 }
 
-fn read(bundle: Option<&Path>, cache: Option<&Path>, view: View) -> Result<Roster, Failure> {
+pub(super) fn read(
+    bundle: Option<&Path>,
+    cache: Option<&Path>,
+    view: View,
+) -> Result<Roster, Failure> {
     match (bundle, cache) {
         (Some(_), Some(_)) => Err(Failure::input(
             "--cache and --bundle select different sources",
