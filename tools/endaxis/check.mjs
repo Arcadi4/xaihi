@@ -33,13 +33,31 @@ assert.throws(() => convert(variant, api), /缺少时间/);
 assert.throws(() => convert(variant, api, { frames: '0,0,12,15' }), /同帧冲突/);
 assert.throws(() => convert(sheet, api, { frames: '0,24,105,166,188' }), /择机/);
 assert.throws(() => convert(sheet, api, { skill: ['2=' + key] }), /无法唯一匹配/);
+const corrupt = structuredClone(sheet);
+corrupt.steps[0].situational = 'false';
+assert.throws(() => convert(corrupt, api), /布尔/);
+corrupt.steps[0].situational = true;
+assert.throws(() => convert(corrupt, api), /择机/);
+corrupt.steps[0].situational = false;
+corrupt.steps[0].source_skill_ids = ['chr_0039_mimino_normal_skill', key];
+assert.deepEqual(JSON.parse(convert(corrupt, api).text).scenarios[0].tracks, tracks);
+corrupt.steps[0].slot = 2;
+assert.throws(() => convert(corrupt, api), /图鉴技能/);
+corrupt.steps[0].slot = 1;
+corrupt.steps[0].action = '连携';
+assert.throws(() => convert(corrupt, api), /图鉴技能/);
 const wrongWeapon = structuredClone(sheet);
 wrongWeapon.members[0].loadout[0].id = 'wpn_sword_0005';
 assert.throws(() => convert(wrongWeapon, api), /weapon/i);
 if (process.argv.includes('--battle')) {
-  const { backend, rehearse, probe } = await import('./loop.mjs');
+  const { backend, rehearse, probe, shift } = await import('./loop.mjs');
   const engine = await backend(process.argv[2]);
   const options = { period: 1080, cycles: 3, hp: 10000000 };
+  const cold = { ...sheet, steps: ['战技', '终结'].map(action => ({ slot: 1, action })) };
+  const opener = convert(cold, api, { frames: '0,90' }).text;
+  const failure = rehearse(opener, engine, { ...options, cycles: 1 }).report.problems[0];
+  assert.equal(failure.event, 'SkillCostUnavailableAtStart');
+  assert.equal(failure.id, 'r1-step-2');
   // Forced casts can start without being legal.
   const original = rehearse(text, engine, options).report;
   assert.equal(original.ok, false);
@@ -59,6 +77,52 @@ if (process.argv.includes('--battle')) {
   assert.deepEqual(report.rounds.map(r => r.switches), [0, 0, 0]);
   assert.deepEqual(report.problems, []);
   assert.deepEqual(report.rounds.map(r => r.combos), [2, 2, 2]);
+  // Both isolated changes work. Together they leave too little time to trigger the combo.
+  const lateSkill = shift(plan, 'step-3', 6, options.period);
+  const earlyCombo = shift(plan, 'step-4', -30, options.period);
+  for (const moved of [earlyCombo, lateSkill]) assert(rehearse(moved, engine, options).report.ok);
+  const both = rehearse(shift(lateSkill, 'step-4', -30, options.period), engine, options).report;
+  assert.equal(both.problems[0].event, 'ComboWindowUnavailableAtStart');
+  assert.equal(both.problems[0].frame, 310);
+  // A different loadout changes when the target becomes vulnerable to a finisher.
+  const attacks = Array.from({ length: 10 }, () => ({ slot: 1, action: '普攻' }));
+  const extended = convert({ ...restart, steps: [...restart.steps, ...attacks] }, api, {
+    frames: '0,100,265,318,414,480,492,512,534,566,630,642,662,684,716',
+    skill: attacks.map((_, i) => (6 + i) + '=chr_0039_mimino_attack' + (i % 5 + 1)),
+  });
+  const mismatch = rehearse(extended.text, engine, { ...options, cycles: 4, period: 930 }).report.problems[0];
+  assert.equal(mismatch.event, 'SkillInputResolvedToDifferentSkill');
+  assert.equal(mismatch.plannedOperation, 'basicAttack');
+  assert.equal(mismatch.actualOperation, 'finisher');
+
+  // All six casts can start even when the first available combo belongs to a teammate.
+  const chenTeam = structuredClone(sheet);
+  chenTeam.members[1] = { slot: 2, source_ids: ['chr_0003_endminf'], name: '管理员' };
+  chenTeam.members[2] = { slot: 3, source_ids: ['chr_0005_chen'], name: '陈千语' };
+  delete chenTeam.members[0].loadout;
+  const opening = (slots, frames = '0,90,155,223,310,420', period = 900, cycles = 1) => {
+    chenTeam.steps = [1, 3, ...slots, 2].map((slot, i) => ({
+      slot, action: i < 2 || i === 5 ? '战技' : '连携',
+    }));
+    const { text } = convert(chenTeam, api, { frames });
+    return rehearse(text, engine, { ...options, period, cycles }).report;
+  };
+  const wrongOrder = opening([1, 2, 3]);
+  assert.equal(wrongOrder.rounds[0].started, 6);
+  assert.equal(wrongOrder.problems[0].frame, 155);
+  assert.equal(wrongOrder.problems[0].reason, 'releaseOrderMismatch');
+  assert.equal(wrongOrder.problems[0].expectedSkill, 'chr_0005_chen_combo_skill');
+  const ordered = opening([3, 1, 2]);
+  assert.equal(ordered.ok, true);
+  assert.equal(ordered.rounds[0].combos, 3);
+  assert(ordered.spDelta < 0);
+  assert.equal(opening([3, 1, 2], undefined, 900, 3).problems[0].id, 'r3-step-2');
+  const daily = opening([3, 1, 2], '0,90,155,240,310,420', 1050, 17);
+  assert(daily.ok && daily.spDelta > 0);
+  assert(daily.rounds.every(r => r.started === 6 && r.combos === 3 && r.switches === 0));
+  // Late Chen and early Mimino, one second each.
+  assert.equal(opening([3, 1, 2], '0,90,185,193,310,420').problems[0].frame, 193);
+  assert(opening([3, 1, 2], '0,90,185,210,310,420').ok);
   assert(report.rounds[1].openingSp > report.rounds[0].openingSp);
   assert.deepEqual(JSON.parse(output).scenarios[0].markers.map(m => m.frame), [1080, 2160]);
   const short = rehearse(plan, engine, { ...options, period: 915 }).report;
@@ -92,6 +156,7 @@ if (process.argv.includes('--battle')) {
   const [first, combo] = offsets.samples;
   assert.deepEqual(first.runs[0], { delta: -1, report: null });
   assert.equal(combo.frame, 340);
+  assert.deepEqual(combo.input, { operator: 'mimino', action: 'comboSkill', skillKey: 'chr_0039_mimino_combo_skill' });
   assert.deepEqual(combo.runs.map(r => r.delta), [-1, 1]);
   for (const {delta, report} of combo.runs) {
     const moved = convert(restart, api, { frames: '0,100,265,' + (340 + delta) + ',414' }).text;

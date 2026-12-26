@@ -274,6 +274,25 @@ fn batch() -> Value {
 }
 
 #[test]
+fn an_offset_can_identify_the_planned_input_without_guessing_from_order() {
+    let mut evidence = batch();
+    let args = ["endaxis", "--report", "-"];
+    let old = parse(command("tolerance", &args, Some(&evidence)));
+    assert_eq!(old["steps"][0]["input"], Value::Null);
+    let input = json!({"operator":"unit","action":"comboSkill","skillKey":"unit_combo"});
+    evidence["samples"][0]["input"] = input.clone();
+    let compact = parse(command("tolerance", &args, Some(&evidence)));
+    assert_eq!(compact["steps"][0]["input"], input);
+    let pretty = command(
+        "tolerance",
+        &["endaxis", "--report", "-", "--pretty"],
+        Some(&evidence),
+    );
+    assert!(pretty.stdout.split(|&b| b == b'\n').count() > 10);
+    assert_eq!(parse(pretty), compact);
+}
+
+#[test]
 fn offline_limits_can_be_changed_without_new_battle_runs() {
     let evidence = batch();
     let check = |min| {
@@ -326,6 +345,29 @@ fn offline_tolerance_requires_complete_consistent_samples_even_when_baseline_fai
         let mut raw = batch();
         *raw.pointer_mut(path).unwrap() = value;
         bad(&raw);
+    }
+}
+
+#[test]
+fn requiring_target_evidence_preserves_execution_but_cannot_award_a_margin() {
+    let args = ["endaxis", "--report", "-", "--require-target-check"];
+    let mut raw = report();
+    assert_eq!(parse(run(&args[..3], Some(&raw)))["ok"], true);
+    let unknown = parse(run(&args, Some(&raw)));
+    assert_eq!(unknown["executionOk"], true);
+    assert_eq!(unknown["ok"], false);
+    assert_eq!(
+        unknown["violations"][0]["reason"],
+        "target check unavailable"
+    );
+    let scan = parse(command("tolerance", &args, Some(&batch())));
+    assert_eq!(scan["ok"], false);
+    assert_eq!(scan["testedMargin"], Value::Null);
+    assert_eq!(scan["steps"], json!([]));
+    for mode in ["lifecycle", "dummy-hp"] {
+        raw["targetCheck"] = json!(mode);
+        raw["finalEnemyHp"] = json!(1);
+        assert_eq!(parse(run(&args, Some(&raw)))["ok"], true);
     }
 }
 

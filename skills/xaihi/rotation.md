@@ -14,9 +14,11 @@ xaihi review endaxis --report report.json --min-combos 2 --max-inputs 15 --max-s
 
 只加与玩家要求相符的条件。输入是 `loop.mjs` 报告或成功的 `search.mjs` 报告。用 `--report -` 从标准输入读取。用 `--rounds` 追查逐轮明细。命令退出 0 只代表完成分析。
 
-1. 先看 `origin`、`period`、`fps` 和 `cycles`。若 `origin.targetCheck=unknown`，旧证据无法确认目标是否持续有效，依赖此条件时须重新复跑。
+1. 先看 `origin`、`period`、`fps` 和 `cycles`。要求目标持续有效时，验收和容错命令都加 `--require-target-check`。若 `origin.targetCheck=unknown`，即使动作都能执行也缺少目标证据，须带目标检查重新复跑。
 2. 读 `executionOk` 和 `firstProblem`。目标死亡使后续动作失去对象。不死木桩生命归零会截断掉血比较，出现 `TargetHpDepleted` 时可提高训练目标生命重新测，并说明条件变化。
 3. 读 `ok` 和 `violations`。连携按实际消费窗口计数。切人统计自动切换。技力要求检查整场净变化和最后两个轮末差值。起手成功不保证全部命中。有限轮次不证明无限循环。
+
+遇到 `releaseOrderMismatch`，对照 `plannedSkill` 和 `expectedSkill` 查当前应该先放谁。它只说明当前窗口。改变顺序后复跑，检查下一个窗口和后续轮次。只有旧回执时把修改标为待验证。`--rounds` 只展开已有记录，增加轮数须由战斗环境复跑。
 
 ## 测量操作容错
 
@@ -25,6 +27,8 @@ xaihi review endaxis --report report.json --min-combos 2 --max-inputs 15 --max-s
 先看 `baseline.ok`。失败先修原轴。再看 `limitingSteps` 和各步 `early`、`late`，按 `baseline.fps` 换算成秒。说明移动哪一步、最早在哪里出错。`ScheduleBoundary` 表示改变顺序、拆开同帧或越界。顶层 `ok` 表示整个指定半径通过。测到半径仍通过时说“至少”。
 
 只取与零相连的通过区间。每次只移动一个动作，每轮重复相同偏移。不要推断多个动作同时偏移或每轮抖动。稀疏采样无法证明中间每一帧。
+
+用 `--pretty` 分行显示。先看 `steps[].input` 确认移动的是谁的哪一招，旧样本没有映射就保留步骤号。再看失败回执的 `firstProblem.id`，首个出错动作可能在后几轮。技能替换时对照 `plannedOperation` 和 `actualOperation`，不要用技能 ID 的字面含义推断动作。补测时保留全部 `cycles` 轮，单轮帧数是 `period`，整段帧数是 `durationFrames`。
 
 ## Endaxis 循环轴
 

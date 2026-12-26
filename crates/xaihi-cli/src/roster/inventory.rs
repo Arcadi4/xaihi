@@ -36,7 +36,10 @@ pub(super) fn unknown(missing: &BTreeSet<&str>, known: &BTreeSet<&str>) -> Strin
             }
         })
         .collect::<Vec<_>>();
-    format!("未识别干员 {}，请核对后再使用", hints.join("、"))
+    format!(
+        "未识别干员 {}。候选只供核对，未确认前请从已识别名单中选队",
+        hints.join("、")
+    )
 }
 
 impl Inventory {

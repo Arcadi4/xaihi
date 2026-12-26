@@ -7,6 +7,8 @@ struct Skill {
     #[serde(rename = "type")]
     kind: usize,
     name: String,
+    #[serde(default)]
+    ids: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -25,6 +27,8 @@ struct Step<'a> {
     slot: usize,
     action: &'a str,
     skill: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    source_skill_ids: Vec<String>,
     instruction: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     at_seconds: Option<f64>,
@@ -76,11 +80,14 @@ fn step<'a>(
         .position(|k| *k == action)
         .ok_or_else(invalid)?;
     let mut skill = None;
+    let mut source_skill_ids = Vec::new();
     for card in &groups[name] {
         let skills: Vec<Skill> =
             serde_json::from_str(&card.skills).map_err(|e| Failure::input(e.to_string()))?;
         let mut matching = skills.into_iter().filter(|s| s.kind == kind);
-        let current = matching.next().ok_or_else(invalid)?.name;
+        let Skill {
+            name: current, ids, ..
+        } = matching.next().ok_or_else(invalid)?;
         if current.is_empty()
             || matching.next().is_some()
             || skill.as_ref().is_some_and(|s| s != &current)
@@ -88,11 +95,15 @@ fn step<'a>(
             return Err(Failure::input(format!("{key} 技能名称缺失或有歧义")));
         }
         skill = Some(current);
+        source_skill_ids.extend(ids);
     }
+    source_skill_ids.sort_unstable();
+    source_skill_ids.dedup();
     Ok(Step {
         slot: member.slot,
         action,
         skill: skill.ok_or_else(invalid)?,
+        source_skill_ids,
         instruction: instruction.trim(),
         at_seconds,
         situational,

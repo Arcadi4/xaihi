@@ -69,9 +69,25 @@ struct Checks {
     /// Require nonnegative total SP change and, if available, last boundary change
     #[arg(long)]
     no_sp_loss: bool,
+    /// Reject reports without target lifecycle or dummy HP checks
+    #[arg(long)]
+    require_target_check: bool,
     /// Include per-round observations in the JSON
     #[arg(long)]
     rounds: bool,
+    /// Print multiline JSON for readers with a per-line limit
+    #[arg(long)]
+    pretty: bool,
+}
+
+impl Checks {
+    fn print(&self, result: Value) {
+        if self.pretty {
+            println!("{result:#}");
+        } else {
+            println!("{result}");
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -106,7 +122,7 @@ pub(crate) fn run(_cli: &Cli, opts: &Options) -> Result<(), Failure> {
         } => (native::simulate(_cli, axis, *cycles)?, checks),
         Source::Endaxis { report, checks } => (endaxis::read(report)?, checks),
     };
-    println!("{}", observation.review(checks));
+    checks.print(observation.review(checks));
     Ok(())
 }
 
@@ -147,6 +163,14 @@ impl Observation {
         if checks.no_sp_loss && declining {
             violations.push(json!({"reason":"SP decline"}));
         }
+        if checks.require_target_check
+            && !matches!(
+                self.origin["targetCheck"].as_str(),
+                Some("dummy-hp" | "lifecycle")
+            )
+        {
+            violations.push(json!({"reason":"target check unavailable"}));
+        }
         let first = self
             .problems
             .iter()
@@ -166,8 +190,10 @@ impl Observation {
         let mut result = json!({
             "schema":"xaihi.review.v1", "origin":self.origin,
             "limits":checks.limits, "noSpLoss":checks.no_sp_loss,
+            "requireTargetCheck":checks.require_target_check,
             "ok":assessment.passed(), "executionOk":assessment.first.is_none(),
             "fps":self.fps, "period":self.period, "cycles":rows.len(),
+            "durationFrames":self.period as usize * rows.len(),
             "planned":rows.iter().map(|r| r.planned).sum::<usize>(),
             "started":rows.iter().map(|r| r.started).sum::<usize>(),
             "combos":rows.iter().map(|r| r.combos).sum::<u64>(),

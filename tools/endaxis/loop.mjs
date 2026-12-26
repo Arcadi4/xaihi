@@ -45,7 +45,7 @@ function expand(project, period, cycles, hp) {
   if (!scene.tracks.some(t => t.skillCasts.length)) throw Error('没有可循环的技能');
 }
 
-function audit(scene, result, period, cycles) {
+function audit(scene, result, period, cycles, db) {
   const events = result.receiptHistory.toArray();
   const problems = [];
   const inputs = new Set(), started = new Map(), windows = new Set(), hits = new Map();
@@ -67,7 +67,16 @@ function audit(scene, result, period, cycles) {
       if (event === 'EnemyLifecycleChanged' && data.current === 'dead') death ??= frame;
     }
     if (event === 'AutomaticControlSwitched') switches.push({ frame, sourceId });
-    if ((event === 'SkillInputProcessed' && !data.accepted) ||
+    if (event === 'SkillInputResolvedToDifferentSkill') {
+      const slug = scene.tracks.find(t => t.id === sourceId)?.operator.operatorSlug;
+      const groups = slug && db.getOperator(slug).skillGroups;
+      const operation = key => groups?.find(g => g.skillIds.includes(key))?.operationType;
+      problems.push({ frame, event, id, reason: data.actualSkillId, plannedSkill: data.skillId,
+        plannedOperation: operation(data.skillId), actualOperation: operation(data.actualSkillId) });
+    } else if (event === 'ComboWindowUnavailableAtStart' && data.expectedSkillId) {
+      problems.push({ frame, event, id, reason: data.reason, plannedSkill: data.skillId,
+        expectedOperator: data.expectedOperatorId, expectedSkill: data.expectedSkillId });
+    } else if ((event === 'SkillInputProcessed' && !data.accepted) ||
         /^(Skill|ComboWindow|Control).*(Unavailable|Rejected|Cannot|Blocked|Unknown|DifferentSkill|InputInterrupted)/.test(event))
       problems.push({ frame, event, id, reason: data?.reason ?? data?.actualSkillId });
   }
@@ -133,7 +142,7 @@ export function rehearse(text, api, { period, cycles, hp }) {
   const scene = open(output).scenarios[0];
   const battle = api.createNodeBattle(api.db, scene);
   battle.advance();
-  return { output, ...audit(scene, battle.collectResult(), period, cycles) };
+  return { output, ...audit(scene, battle.collectResult(), period, cycles, api.db) };
 }
 
 export const MAX_PROBES = 128;
@@ -161,13 +170,17 @@ export function probe(text, api, options, steps, radius) {
   const ids = steps.split(',');
   if (!Number.isSafeInteger(radius) || radius < 1 || ids.length * radius * 2 >= MAX_PROBES)
     throw Error('半径须为正整数，含原轴最多 128 次复跑');
-  const list = casts(JSON.parse(text));
+  const plan = JSON.parse(text);
+  const list = casts(plan);
   if (new Set(ids).size !== ids.length || ids.some(id => !id || list.filter(c => c.id === id).length !== 1))
     throw Error('需要原轴中存在且不重复的动作 ID');
   const base = rehearse(text, api, options).report;
   const samples = [];
   for (const id of ids) {
-    const frame = startFrame(list.find(c => c.id === id));
+    const cast = list.find(c => c.id === id);
+    const track = plan.scenarios[0].tracks.find(t => t.skillCasts.includes(cast));
+    const frame = startFrame(cast);
+    const input = { operator: track.operator.operatorSlug, action: cast.source.action, skillKey: cast.source.skillKey };
     const runs = [];
     for (let delta = -radius; delta <= radius; delta++) {
       if (!delta) continue;
@@ -175,7 +188,7 @@ export function probe(text, api, options, steps, radius) {
       const report = moved ? rehearse(moved, api, options).report : null;
       runs.push({ delta, report });
     }
-    samples.push({ id, frame, runs });
+    samples.push({ id, frame, input, runs });
   }
   return { schema: 'xaihi.offsets.v1', radius, base, samples };
 }

@@ -87,8 +87,10 @@ export function convert(sheet, api, { frames, skill = [] } = {}) {
     const n = i + 1;
     const slot = step.slot - 1;
     requireThat(Number.isInteger(step.slot) && team[slot], '无效轨道 ' + step.slot);
+    requireThat(step.situational === undefined || typeof step.situational === 'boolean',
+      '择机标记必须为布尔值，第 ' + n + ' 步');
     if (step.situational) {
-      requireThat(!times || times[i] === '-', '择机步骤不能指定固定帧');
+      requireThat(step.at_seconds === undefined && (!times || times[i] === '-'), '择机步骤不能指定固定帧');
       skipped.push(n);
       return;
     }
@@ -101,6 +103,9 @@ export function convert(sheet, api, { frames, skill = [] } = {}) {
     requireThat(track.skillCasts.at(-1)?.placement.startFrame !== startFrame, '同一轨道同帧冲突，第 ' + n + ' 步');
     previous = startFrame;
     const source = castSource(team[slot], step.action, keys.get(n), api);
+    const ids = step.source_skill_ids;
+    requireThat(ids === undefined || (Array.isArray(ids) && ids.includes(source.skillKey)),
+      '第 ' + n + ' 步与图鉴技能 ID 不一致 ' + source.skillKey);
     keys.delete(n);
     track.skillCasts.push({ id: 'step-' + n, source, placement: { startFrame } });
   });

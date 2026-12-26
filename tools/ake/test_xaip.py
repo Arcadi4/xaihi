@@ -140,7 +140,8 @@ class SnapshotTests(unittest.TestCase):
         query(*args)
         query(*args[:4], sheet.with_suffix(".json"), *args[5:])
         plan = json.loads(sheet.with_suffix(".json").read_text())
-        self.assertEqual(plan["steps"], [dict(slot=1, action="连携", skill="示例", instruction="<b> &")])
+        self.assertEqual(plan["steps"], [dict(slot=1, action="连携", skill="示例",
+                                               source_skill_ids=["s"], instruction="<b> &")])
         self.assertEqual(plan["members"][0]["source_ids"], ["c"])
         self.assertEqual(plan["members"][1]["source_ids"], ["a", "b"])
         query(*args[:4], sheet.with_name("bad.html"), "--step", "丙/连携 测试", success=False)

@@ -23,13 +23,20 @@ description: 根据玩家干员、装备库存和操作偏好，使用 xaihi CLI
 - 配装先用 `xaihi data roster --include 干员名 --gear-options 装备名片段` 查适配武器和装备属性，全部用 all。导出可逐人加 `--loadout 干员/武器/护甲/护手/配件/配件`，留空用 -。确认持有和穿戴等级，未知只给候选，切勿把图鉴当库存。
 - 要在 Endaxis 编辑时，先导出配队 JSON。仓库内按 `tools/endaxis/README.md` 用 Bun 与受信任的本地 Endaxis 源码转换，交付生成的项目 JSON。核对每段技能、计划帧和跳过的择机动作，区分打开校验与战斗验证。
 - 明确少量人选用 `xaihi data roster --include 名字甲,名字乙 --compact`。禁战技和终结且只看连携时加 `--combo-only`。
-- 整个星级等大名单先用 `xaihi data roster --rarity 5 --include 名字甲,名字乙 --must 名字甲 --exclude 名字丙 --overview`。再用上面的 --include 四人 --compact 核对选中者。关键词仅用于初筛。
+- 整个星级等大名单先用 `xaihi data roster --rarity 5 --include 名字甲,名字乙 --must 名字甲 --exclude 名字丙 --overview`。只从返回的“名单”行选人，错字候选不算持有。再用上面的 --include 四人 --compact 核对选中者。关键词仅用于初筛。
 - 星级（如 4,5）与额外持有姓名取并集。在持有池内用 --must 标记必带，禁用填 --exclude，不得因此向 --include 增补未持有者。同名只占一位。截断仅补查缺失者。若缺索引，仅尝试一次 data refresh --offline 后重试。不要翻文件、查包、联网或模拟。
 - 逐步核对起始资源和事件 → 谁可手动发动 → 谁实际命中 → 谁得分。区分伤害、附加效果、后续独立事件读取旧状态。规则含糊就分情况说。冷却只是最短间隔。核对状态到期、消耗、落空与得分上限，不凭静态描述承诺周期或满分。治疗量、生命阈值、控制免疫、触发条件分别判断。可发动不等于自动施放。区分必定生效、延迟生效和随机追加，保留装备、持有物与命中前提。
+- 日常默认零终结能量，先给不用终结技的起手，充能后再谈可选动作。用掉的标记、击落的单元不能再次消费。没有明确技能名时只写动作。
 - 直接给一队四人、主控、一条启动路径、失败补救和代价。日常优先生存、聚怪、少切换。简答约 250 字，复杂题按需展开。无需复述名单或列备选。注明技能文本推演、未模拟。到此结束。
 
 ## 配装、排轴和战斗验证
 
 配队之外的任务按需读 [rotation.md](rotation.md)，或运行 `xaihi guide`。玩家确定约束，Agent 选择打法。战斗交由独立 Endaxis 环境结算。缺少战斗回执就只给计划与待验证条件，不用合成模型替代。
 
-已有报告时直接用 `xaihi review endaxis --report report.json`。已有逐帧样本时用 `xaihi tolerance endaxis --report offsets.json`。按需要加 `--min-combos`、`--max-inputs`、`--max-switches` 和 `--no-sp-loss`。核对来源、目标有效性、首个异常和各轮条件再下结论。明确要求旧 `.xai` 或合成规则实验时才转到实验版 `xaihi lab-guide`。
+已有回执时，每份直接执行一次对应命令，可在同一条 shell 命令中依次执行。先看摘要，无需先读大文件、查帮助或加 `--rounds`。
+
+- 战斗报告用 `xaihi review endaxis --pretty --report report.json`。要求目标持续有效时直接加 `--require-target-check`。即使动作全部开始，`origin.targetCheck=unknown` 也只能判证据不足，须带目标检查复跑。区分目标死亡和木桩血量耗尽。
+- 逐帧样本用 `xaihi tolerance endaxis --pretty --report offsets.json`。两种命令都可按题意加 `--min-combos N --max-inputs N --max-switches N --no-sp-loss`。先看基线，再看各步 early、late 和首个失败。测到半径仍通过只能说“至少”。每次只偏移一步，每轮偏移相同。
+- `--pretty` 避免单行截断。步骤映射看 `steps[].input`，为 null 时原样本缺映射，无需翻文件，只报步骤号。偏移动作和首次报错动作可能不同。技能替换看 `plannedOperation` 与 `actualOperation`。Endaxis 的 `basicAttack` 是普攻，`finisher` 是处决，`ultimate` 是终结技。缺字段时不靠英文 ID 猜技能。补测保持原条件和全部轮次。
+
+明确要求旧 `.xai` 或合成规则实验时才转到实验版 `xaihi lab-guide`。

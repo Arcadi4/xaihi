@@ -106,6 +106,8 @@ xaihi data roster --owned --include 米米诺,黎风,管理员,余烬 \
 
 分别运行 `cargo test --locked` 与 `cargo test --workspace --locked --all-features` 检查标准路径和兼容路径。标准版和实验版可在同一个目录树共存。
 
+更新图鉴或 Endaxis 时，按[交叉验证记录](docs/integration-evaluation.md)检查技能 ID、配装、战斗回执和 Agent 答复。记录中包含两步分别通过、同时偏移却断连的反例。
+
 ## 数据来源与致谢
 
 感谢 [AKEData](https://github.com/NagiYume/AKEDatabase) 提供公开的[数据接口](https://github.com/NagiYume/AKEDatabase/blob/main/DATA_API.md)。xaihi 是独立的非官方项目，由本项目维护适配与分析逻辑。

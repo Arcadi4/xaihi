@@ -21,6 +21,7 @@ target/lab/release/xaihi review native --axis fixtures/axis/chain-miss.xai --min
 
 # 读取本地报告或标准输入，无需安装或执行 Endaxis
 xaihi review endaxis --report report.json --min-combos 2 --max-switches 0 --no-sp-loss
+xaihi review endaxis --report report.json --require-target-check --pretty
 xaihi review endaxis --report - --rounds < search.json
 ```
 
@@ -36,6 +37,8 @@ xaihi review endaxis --report - --rounds < search.json
 | --- | --- |
 | `origin` | 后端与证据类型。原生带包 ID、契约与来源声明，导入带报告类型、旧版标记和木桩初始生命 |
 | `origin.targetCheck` | `lifecycle` 启用了目标死亡，`dummy-hp` 检查训练目标血量，`unknown` 表示老报告不能证明目标全程有效 |
+| `requireTargetCheck` | `--require-target-check` 要求存在上述目标证据。未知时保留执行结果，追加 `target check unavailable` 并令验收失败。已知死亡和血量耗尽始终失败 |
+| `durationFrames` | 本次全部 `cycles` 轮的帧数，等于单轮 `period` 乘以轮数 |
 | `executionOk`、`firstProblem`、`problemCount` | 该路径的执行检查。优先报告有明确帧号的最早问题。没有帧证据时保留空值 |
 | `limits`、`violations`、`ok` | 按每轮独立检查最低连携消费、最多请求、最多切人，按原因合并失败轮次。执行和要求都通过才为真 |
 | `planned`、`started`、`combos`、`damageCasts` | 整场请求、已起手、已消费连携和有伤害回执的动作数。起手可能被强制执行，有伤害回执也不能证明段数完整 |
@@ -61,7 +64,7 @@ xaihi tolerance endaxis --report offsets.json --min-combos 2 --max-switches 0 --
 - 原生要求显式 ID，移动目标必须是 `at=`，`when=ready` 会重新求值。含原轴共 `1 + 2 × 半径 × 动作数` 个位置，最多 4096，另受原生复跑工作量限制。
 - 外部读取[逐帧样本](../tools/endaxis/README.md#逐帧偏移实验)或标准输入 `-`。仅接受 `xaihi.offsets.v1`，核对动作 ID 唯一、偏移连续、周期、轮数、计划数、初始技力和木桩生命等。无法认证样本来源或排除人为替换同条件报告。普通复跑和稀疏搜索结果无法推导连续区间。
 
-两者复用 `review` 的约束和退出码。读取 `xaihi.tolerance.v1` 时按下列顺序判断。
+两者复用 `review` 的约束和退出码。可加 `--pretty` 分行输出同一份 JSON。新版偏移报告的 `steps[].input` 标明移动的干员、动作类型和技能 ID。旧报告或实验版缺此信息时为 null。技能替换看 `firstProblem` 中的计划与实际动作，首个报错步骤可能和移动的步骤不同。读取 `xaihi.tolerance.v1` 时按下列顺序判断。
 
 1. `baseline` 是原轴的完整验收结果。若原轴未通过，`ok=false`、`testedMargin=null`、`steps=[]`。先处理原轴问题。
 2. 各步的 `early`、`late` 为从零偏移开始连续通过的帧数。`earlyFailure`、`lateFailure` 给出最近失败偏移与原因。为空只代表测到半径仍通过。`passingOffsets` 保留所有通过区间，端点均包含。更远处重新通过不能填平中间的失败帧。

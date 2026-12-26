@@ -18,6 +18,9 @@ bun --no-install tools/endaxis/export.mjs team.json team.endaxis.json \
 - 每步对应一个原生技能段。默认选普攻首段或基础技能。用可重复的 `--skill 步骤号=技能ID` 指定分支。例如米米诺的第二次战技若要手动引爆，可在对应步骤使用 `--skill 2=chr_0039_mimino_normal_skillcombo`。步骤号从 1 开始。指定技能需属于该干员并与动作类型一致，实际替换条件仍需在战斗中满足。
 - 通过干员来源 ID 和技能键对应轨道，通过装备 ID 映射武器、护甲、护手和两个配件。使用 Endaxis 默认养成、零精锻、零初始终结技能量和默认单敌场景。候选装备会随项目导入，缺失的装备槽留空。没有账号练度或库存校验。
 - 只写入新文件。失败时检查版本、来源 ID、技能分支和武器类型。成功表示文件可被该版本的打开入口解析，未检查实战连携、伤害或完整循环。
+- 图鉴提供技能 ID 时，新配队单的固定动作会用 `source_skill_ids` 复核最终选中的技能段，错换槽位或动作会被拒绝。旧配队单省略此字段时仍按干员和动作映射。`situational` 只接受布尔值，择机动作不能同时填固定秒数。
+
+要检查整份图鉴，运行 `bun --no-install tools/endaxis/audit.mjs /path/to/Endaxis endfield.xaip target/release/xaihi`。它以只读方式打开数据包，实际调用指定的 CLI 导出分组配队单并用 Endaxis 打开。另列没有直接匹配的记录与技能，见[检查口径](../../docs/integration-evaluation.md)。
 
 ## 核对兼容性
 
@@ -47,6 +50,8 @@ bun --no-install tools/endaxis/loop.mjs single.endaxis.json --source /path/to/En
 将第 2 步检查产生的报告交给 `xaihi review endaxis --report report.json --min-combos 2 --max-switches 0 --no-sp-loss` 可另外核对操作条件。新报告格式为 `xaihi.endaxis.loop.v1`，含帧率、初始技力和逐轮自动切人次数。新报告另带 `targetCheck` 与 `finalEnemyHp`。实际死亡报告 `EnemyLifecycleChanged`，训练木桩归零报告 `TargetHpDepleted`。两者都不用于整段比较。老报告未记录这项检查时标记为未知。旧报告缺少切人数据时，零切人约束无法通过。复跑失败的报告同样可以分析。
 
 ## 逐帧偏移实验
+
+新版样本的 `samples[].input` 从原项目读取干员、动作类型和技能 ID。若发生技能替换，回执保留计划技能、实际技能和上游可识别的动作类别。例子见[交叉验证记录](../../docs/integration-evaluation.md)。需要目标有效性证据时，给 `review` 和 `tolerance` 加 `--require-target-check`。
 
 对于文末的米米诺单轮项目，用独立战斗环境生成一次完整样本，再在离线 CLI 里验收。下例分别移动余烬战技和米米诺连携，其他动作固定。
 

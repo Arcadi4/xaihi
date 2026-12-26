@@ -69,6 +69,7 @@ impl<'a> Scan<'a> {
         &mut self,
         id: &str,
         frame: u32,
+        input: Option<Value>,
         mut probe: impl FnMut(i32) -> Result<Option<Observation>, Failure>,
     ) -> Result<(), Failure> {
         let window = measure(self.radius, |delta| {
@@ -88,7 +89,7 @@ impl<'a> Scan<'a> {
             self.limiting.push(id.to_owned());
         }
         self.steps.push(json!({
-            "id":id, "frame":frame, "early":window.early, "late":window.late,
+            "id":id, "frame":frame, "input":input, "early":window.early, "late":window.late,
             "passingOffsets":window.passing,
             "earlyFailure":window.first_early_failure, "lateFailure":window.first_late_failure,
         }));
@@ -106,7 +107,7 @@ impl<'a> Scan<'a> {
 }
 
 pub(crate) fn run(_cli: &Cli, options: &Options) -> Result<(), Failure> {
-    let result = match &options.source {
+    let (result, checks) = match &options.source {
         #[cfg(feature = "lab")]
         Source::Native {
             axis,
@@ -114,9 +115,12 @@ pub(crate) fn run(_cli: &Cli, options: &Options) -> Result<(), Failure> {
             radius,
             cycles,
             checks,
-        } => native::scan(_cli, axis, steps, *radius, *cycles, checks)?,
-        Source::Endaxis { report, checks } => endaxis::scan(report, checks)?,
+        } => (
+            native::scan(_cli, axis, steps, *radius, *cycles, checks)?,
+            checks,
+        ),
+        Source::Endaxis { report, checks } => (endaxis::scan(report, checks)?, checks),
     };
-    println!("{result}");
+    checks.print(result);
     Ok(())
 }

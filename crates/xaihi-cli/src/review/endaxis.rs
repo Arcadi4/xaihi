@@ -156,7 +156,15 @@ struct Batch {
 struct Sample {
     id: String,
     frame: u32,
+    input: Option<PlannedInput>,
     runs: Vec<Run>,
+}
+#[derive(Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlannedInput {
+    operator: String,
+    action: String,
+    skill_key: String,
 }
 #[derive(Deserialize)]
 struct Run {
@@ -215,7 +223,12 @@ pub(super) fn scan(path: &Path, checks: &Checks) -> Result<Value, Failure> {
             Ok(Some(trial))
         };
         if scan.valid() {
-            scan.step(&sample.id, sample.frame, probe)?;
+            scan.step(
+                &sample.id,
+                sample.frame,
+                sample.input.map(|i| json!(i)),
+                probe,
+            )?;
         } else {
             // An unusable baseline still requires structurally valid evidence.
             for delta in (-n..=n).filter(|d| *d != 0) {

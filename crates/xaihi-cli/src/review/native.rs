@@ -141,7 +141,7 @@ pub(super) fn scan(
         if !scan.valid() {
             continue;
         }
-        scan.step(id, from, |delta| {
+        scan.step(id, from, None, |delta| {
             let Some(to) = from.checked_add_signed(delta) else {
                 return Ok(None);
             };
