@@ -1,4 +1,4 @@
-use super::{Card, Failure};
+use super::{Card, Failure, Groups};
 use std::collections::HashMap;
 use xaihi_pack::xaip::GearItem;
 
@@ -24,7 +24,7 @@ fn available(items: &[GearItem]) -> Result<(), Failure> {
 pub fn list(
     items: &[GearItem],
     order: &[&str],
-    groups: &HashMap<&str, Vec<&Card>>,
+    groups: &Groups,
     filter: &str,
 ) -> Result<(), Failure> {
     available(items)?;
@@ -64,7 +64,7 @@ pub fn list(
 pub fn resolve<'a>(
     specs: &[String],
     items: &'a [GearItem],
-    groups: &HashMap<&str, Vec<&Card>>,
+    groups: &Groups,
 ) -> Result<HashMap<String, Kit<'a>>, Failure> {
     let mut kits = HashMap::new();
     for spec in specs {

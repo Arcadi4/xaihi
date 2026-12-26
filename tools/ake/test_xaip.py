@@ -154,6 +154,24 @@ class SnapshotTests(unittest.TestCase):
         query("--remove", "骏卫")
         self.assertEqual(owned.read_bytes(), before)
 
+    def test_edits_preserve_unrelated_lines(self):
+        def edit(*args, **kw):
+            return self.cli("data", "roster", *args, **kw)
+
+        owned = self.bundle.parent / ".xaihi/owned.txt"
+        owned.parent.mkdir()
+        original = " 乙 \r\n\r\n".encode()
+        owned.write_bytes(original)
+        edit("--add", "甲,甲,乙")
+        self.assertEqual(owned.read_bytes(), original + "甲\r\n".encode())
+        edit("--remove", "甲", "--add", "乙")
+        self.assertEqual(owned.read_bytes(), original)
+        owned.write_text("乙")
+        edit("--add", "甲")
+        self.assertEqual(owned.read_bytes(), "乙\n甲\n".encode())
+        edit("--remove", "乙", "--add", "甲,乙", success=False)
+        self.assertEqual(owned.read_bytes(), "乙\n甲\n".encode())
+
     def test_timeline_and_gear_checks(self):
         self.rows.update(d=dict(self.rows["a"], name="丙"), e=dict(self.rows["a"], name="丁"))
         catalog = dict(weapons=dict(w=dict(name="剑", data=dict(weaponType=1, weaponSkillList=["atk"])),
@@ -180,12 +198,19 @@ class SnapshotTests(unittest.TestCase):
         self.assertFalse(plan["simulated"])
 
     def test_native_views_match_source(self):
+        cache = self.bundle.parent
+        (cache / "roster.json").write_text(json.dumps(dict(
+            version="fixture", rank=9, operators=self.rows)))
         for flags in ([], ["--compact"], ["--overview"], ["--combo-only"],
                       ["--compact", "--combo-only"]):
             expected = render(dict(version="fixture", rank=9, operators=self.rows),
                               {5}, {"乙"}, "--compact" in flags, {"甲"}, {"乙"},
                               "--combo-only" in flags, "--overview" in flags)
-            self.assertEqual(self.cli("data", "roster", "--rarity", "5", "--include", "乙",
-                                      "--must", "甲", "--exclude", "乙", *flags), expected + "\n")
+            args = ["data", "roster", "--rarity", "5", "--include", "乙",
+                    "--must", "甲", "--exclude", "乙", *flags]
+            self.assertEqual(self.cli(*args), expected + "\n")
+            exe = os.getenv("XAIHI_TEST_BIN", ROOT / "target/release/xaihi")
+            cached = subprocess.check_output([exe, *args, "--cache", cache], text=True)
+            self.assertEqual(cached, expected + "\n")
         self.assertIn("缺少必带", self.cli("data", "roster", "--include", "甲",
                                       "--must", "乙", success=False))

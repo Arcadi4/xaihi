@@ -6,7 +6,7 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
-from roster import ELEMENTS, card
+from cards import ELEMENTS, card
 
 
 def encode(value):

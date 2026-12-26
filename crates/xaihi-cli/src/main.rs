@@ -134,7 +134,7 @@ fn run_data(cli: &Cli, command: &DataCommand) -> Result<(), Failure> {
             let path = cli
                 .bundle
                 .as_deref()
-                .ok_or_else(|| Failure::input("data evidence requires --bundle FILE.xaip"))?;
+                .ok_or_else(|| Failure::input("data evidence requires --bundle FILE.xaip. For cached skills or gear use data roster"))?;
             let record = XaipPackSource::open(path)
                 .and_then(|source| source.evidence(key))
                 .map_err(|error| Failure::input(error.to_string()))?;

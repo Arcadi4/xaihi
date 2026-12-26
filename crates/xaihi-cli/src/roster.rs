@@ -5,11 +5,13 @@ mod sheet;
 
 use crate::Failure;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
     process::Command,
 };
 use xaihi_pack::xaip::{Card, Roster, View, XaipPackSource};
+
+type Groups<'a> = HashMap<&'a str, Vec<&'a Card>>;
 
 #[derive(clap::Args)]
 pub(super) struct Options {
@@ -28,57 +30,39 @@ pub(super) struct Options {
     /// Exclude operators by name
     #[arg(long, value_delimiter = ',')]
     exclude: Vec<String>,
-    #[command(flatten)]
-    inventory: inventory::Inventory,
     /// Only print names
-    #[arg(long)]
+    #[arg(long, help_heading = "Output")]
     names: bool,
-    /// Write an offline .html or structured .json team sheet. Pass four names to --include, main first
-    #[arg(long, requires = "include", conflicts_with = "rarity")]
-    export: Option<PathBuf>,
-    /// Repeat for each step, e.g. "米米诺/战技 标记同一目标"
-    #[arg(long, requires = "export")]
-    step: Vec<String>,
-    /// Candidate equipment: operator/weapon/body/hands/accessory/accessory (use - to leave a slot open)
-    #[arg(long, requires = "export")]
-    loadout: Vec<String>,
-    /// List compatible weapons and equipment matching a name fragment (all for everything)
-    #[arg(long, requires="include", conflicts_with_all=["export","add","remove","save_owned","names"])]
-    gear_options: Option<String>,
-    /// Recovery advice for the player
-    #[arg(long, requires = "export")]
-    tip: Option<String>,
     /// Show combos and keyword hints for shortlisting, then query full text
-    #[arg(long, conflicts_with = "combo_only")]
+    #[arg(long, help_heading = "Output", conflicts_with = "combo_only")]
     overview: bool,
     /// Only show combo skills
-    #[arg(long)]
+    #[arg(long, help_heading = "Output")]
     combo_only: bool,
     /// Omit normal attacks and raw profession/weapon codes
-    #[arg(long)]
+    #[arg(long, help_heading = "Output")]
     compact: bool,
+    /// List all compatible weapons and armor/accessories matching one name fragment (or all)
+    #[arg(long, help_heading="Output", requires="include", conflicts_with_all=["export","add","remove","save_owned","names"])]
+    gear_options: Option<String>,
+    #[command(flatten, next_help_heading = "Local collection")]
+    inventory: inventory::Inventory,
+    #[command(flatten, next_help_heading = "Team sheet")]
+    sheet: sheet::Export,
 }
 
-fn cached(options: &Options) -> Result<Roster, Failure> {
-    let mut cmd = Command::new("python3");
-    cmd.args(["-I", "-c", include_str!("../../../tools/ake/roster.py")]);
-    if let Some(path) = &options.cache {
-        cmd.arg("--cache").arg(path);
-    }
-    cmd.arg("--cards");
-    if options.export.is_some() || options.gear_options.is_some() {
-        cmd.arg("--sheet");
-    }
-    if options.overview {
-        cmd.arg("--overview");
-    }
-    if options.combo_only {
-        cmd.arg("--combo-only");
-    }
-    if options.compact {
-        cmd.arg("--compact");
-    }
-    let out = cmd
+fn cached(cache: Option<&Path>, view: View) -> Result<Roster, Failure> {
+    let out = Command::new("python3")
+        .args(["-I", "-c", include_str!("../../../tools/ake/cards.py")])
+        .arg(cache.unwrap_or(Path::new(".xaihi/ake")).join("roster.json"))
+        .args(match view {
+            View::Full => &[][..],
+            View::Sheet => &["sheet"],
+            View::Overview => &["overview"],
+            View::Compact => &["compact"],
+            View::Combo => &["combo"],
+            View::ComboCompact => &["combo", "compact"],
+        })
         .output()
         .map_err(|e| Failure::input(format!("roster requires python3: {e}")))?;
     if !out.status.success() {
@@ -95,34 +79,36 @@ fn names(values: &[String]) -> BTreeSet<&str> {
     values.iter().map(|s| s.trim()).collect()
 }
 
-pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failure> {
+fn load(options: &Options, bundle: Option<&Path>) -> Result<Roster, Failure> {
     let view = match (options.overview, options.combo_only, options.compact) {
-        _ if options.export.is_some() || options.gear_options.is_some() => View::Sheet,
+        _ if options.sheet.export.is_some() || options.gear_options.is_some() => View::Sheet,
         (true, _, _) => View::Overview,
         (_, true, true) => View::ComboCompact,
         (_, true, false) => View::Combo,
         (_, false, true) => View::Compact,
         _ => View::Full,
     };
-    let roster = match (bundle, &options.cache) {
-        (Some(_), Some(_)) => {
-            return Err(Failure::input(
-                "--cache and --bundle select different sources",
-            ));
-        }
-        (Some(path), _) => XaipPackSource::open(path)
+    match (bundle, options.cache.as_deref()) {
+        (Some(_), Some(_)) => Err(Failure::input(
+            "--cache and --bundle select different sources",
+        )),
+        (Some(path), None) => XaipPackSource::open(path)
             .and_then(|source| source.roster(view))
-            .map_err(|e| Failure::input(e.to_string()))?,
-        (None, _) => cached(options)?,
-    };
+            .map_err(|e| Failure::input(e.to_string())),
+        (None, cache) => cached(cache, view),
+    }
+}
+
+pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failure> {
+    let roster = load(options, bundle)?;
     let known: BTreeSet<_> = roster.cards.iter().map(|c| c.name.as_str()).collect();
-    let owned = options.inventory.load(&known)?;
+    let owned = options.inventory.read_or_edit(&known)?;
     let include = names(&options.include);
     let mut missing = include.clone();
     let must = names(&options.must);
     let exclude = names(&options.exclude);
     let mut order = Vec::new();
-    let mut groups = std::collections::HashMap::<&str, Vec<&Card>>::new();
+    let mut groups = Groups::new();
     for card in &roster.cards {
         let name = card.name.as_str();
         missing.remove(name);
@@ -146,13 +132,13 @@ pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failur
     }
     if !missing.is_empty() {
         let warning = inventory::unknown(&missing, &known);
-        if order.is_empty() || options.inventory.save_owned || options.export.is_some() {
+        if order.is_empty() || options.inventory.save_owned || options.sheet.export.is_some() {
             return Err(Failure::input(warning));
         }
         eprintln!("{warning}。以下仅列已识别的干员。");
     }
     for name in must.union(&exclude) {
-        if !roster.cards.iter().any(|c| c.name == *name) {
+        if !known.contains(name) {
             return Err(Failure::input(inventory::unknown(
                 &BTreeSet::from([*name]),
                 &known,
@@ -168,17 +154,18 @@ pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failur
     if must.len() > 4 {
         return Err(Failure::input("必带超过四人"));
     }
-    if options.inventory.editing() {
-        if options.inventory.save_owned && include.is_empty() && options.rarity.is_empty() {
+    if options.inventory.save_owned {
+        if include.is_empty() && options.rarity.is_empty() {
             return Err(Failure::input("请用 --include 或 --rarity 指定持有范围"));
         }
-        options.inventory.save(&order)?;
+        let text: String = order.iter().map(|name| format!("{name}\n")).collect();
+        options.inventory.save(&text)?;
     }
     if let Some(filter) = &options.gear_options {
         return loadout::list(&roster.gear, &order, &groups, filter);
     }
-    if let Some(path) = &options.export {
-        return sheet::write(path, options, &groups, &roster);
+    if let Some(path) = &options.sheet.export {
+        return sheet::write(path, &options.sheet, &options.include, &groups, &roster);
     }
     if options.names || options.inventory.editing() {
         println!("名单（{}） {}", order.len(), order.join("、"));

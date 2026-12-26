@@ -47,17 +47,15 @@ impl Inventory {
         self.save_owned || !self.add.is_empty() || !self.remove.is_empty()
     }
 
-    pub fn load(&self, known: &BTreeSet<&str>) -> Result<Option<BTreeSet<String>>, Failure> {
+    pub fn read_or_edit(
+        &self,
+        known: &BTreeSet<&str>,
+    ) -> Result<Option<BTreeSet<String>>, Failure> {
         if !self.owned && self.add.is_empty() && self.remove.is_empty() {
             return Ok(None);
         }
         let text = fs::read_to_string(FILE)
             .map_err(|e| Failure::input(format!("{FILE}: {e}。首次建档用 --save-owned")))?;
-        let mut held: BTreeSet<_> = text
-            .lines()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .collect();
         let add = names(&self.add);
         let remove = names(&self.remove);
         if !add.is_disjoint(&remove) {
@@ -71,8 +69,18 @@ impl Inventory {
         if !missing.is_empty() {
             return Err(Failure::input(unknown(&missing, known)));
         }
-        held.extend(add);
-        held.retain(|n| !remove.contains(n));
+        let mut held = BTreeSet::new();
+        let mut updated = String::new();
+        // Retain untouched lines verbatim, including whitespace and line endings.
+        for line in text.split_inclusive('\n') {
+            let name = line.trim();
+            if !remove.contains(name) {
+                updated.push_str(line);
+                if !name.is_empty() {
+                    held.insert(name);
+                }
+            }
+        }
         let stale: Vec<_> = held.difference(known).copied().collect();
         if !stale.is_empty() {
             return Err(Failure::input(format!(
@@ -80,11 +88,24 @@ impl Inventory {
                 stale.join("、")
             )));
         }
+        let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+        for name in self.add.iter().map(|n| n.trim()) {
+            if held.insert(name) {
+                if !updated.is_empty() && !updated.ends_with('\n') {
+                    updated.push_str(newline);
+                }
+                updated.push_str(name);
+                updated.push_str(newline);
+            }
+        }
+        if updated != text {
+            self.save(&updated)?;
+        }
         Ok(Some(held.into_iter().map(str::to_owned).collect()))
     }
 
-    pub fn save(&self, order: &[&str]) -> Result<(), Failure> {
-        if self.save_owned && order.is_empty() {
+    pub fn save(&self, text: &str) -> Result<(), Failure> {
+        if self.save_owned && text.is_empty() {
             return Err(Failure::input("没有匹配的干员，未建档"));
         }
         let path = Path::new(FILE);
@@ -93,9 +114,7 @@ impl Inventory {
             fs::create_dir_all(".xaihi")?;
             let mut f = fs::File::create_new(&tmp)?;
             let result = (|| {
-                for name in order {
-                    writeln!(f, "{name}")?;
-                }
+                f.write_all(text.as_bytes())?;
                 f.sync_all()?;
                 if self.save_owned {
                     fs::hard_link(&tmp, path)

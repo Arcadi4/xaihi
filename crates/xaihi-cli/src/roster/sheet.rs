@@ -1,6 +1,26 @@
-use super::{Card, Failure, Options, Roster, loadout};
+use super::{Failure, Groups, Roster, loadout};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, fs::File, io::Write, path::Path};
+use std::{
+    fs::File,
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+#[derive(clap::Args)]
+pub(super) struct Export {
+    /// Write an offline .html or structured .json team sheet. Pass four names to --include, main first
+    #[arg(long, requires = "include", conflicts_with = "rarity")]
+    pub export: Option<PathBuf>,
+    /// Repeat for each step, e.g. "米米诺/战技 标记同一目标"
+    #[arg(long, requires = "export")]
+    step: Vec<String>,
+    /// Candidate equipment: operator/weapon/body/hands/accessory/accessory (use - to leave a slot open)
+    #[arg(long, requires = "export")]
+    loadout: Vec<String>,
+    /// Recovery advice for the player
+    #[arg(long, requires = "export")]
+    tip: Option<String>,
+}
 
 #[derive(Deserialize)]
 struct Skill {
@@ -47,11 +67,7 @@ struct Sheet<'a> {
     tip: Option<&'a str>,
 }
 
-fn step<'a>(
-    text: &'a str,
-    team: &[Member],
-    groups: &HashMap<&str, Vec<&Card>>,
-) -> Result<Step<'a>, Failure> {
+fn step<'a>(text: &'a str, team: &[Member], groups: &Groups) -> Result<Step<'a>, Failure> {
     let invalid = || {
         Failure::input(format!(
             "请按「队员名/战技 操作说明」填写步骤，可用普攻、战技、终结、连携。收到 {text}"
@@ -112,18 +128,19 @@ fn step<'a>(
 
 pub(super) fn write(
     path: &Path,
-    options: &Options,
-    groups: &HashMap<&str, Vec<&Card>>,
+    options: &Export,
+    include: &[String],
+    groups: &Groups,
     roster: &Roster,
 ) -> Result<(), Failure> {
-    if groups.len() != 4 || options.include.len() != 4 || options.step.is_empty() {
+    if groups.len() != 4 || include.len() != 4 || options.step.is_empty() {
         return Err(Failure::input(
             "用 --include 指定四位不同的可用干员（主控在前），用 --step 写出操作",
         ));
     }
     let mut kits = loadout::resolve(&options.loadout, &roster.gear, groups)?;
     let mut members = Vec::new();
-    for (index, name) in options.include.iter().enumerate() {
+    for (index, name) in include.iter().enumerate() {
         let cards = groups
             .get(name.trim())
             .ok_or_else(|| Failure::input("导出请使用干员名称"))?;
