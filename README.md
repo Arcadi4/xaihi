@@ -19,7 +19,7 @@ Skill 负责指导 Agent，CLI 执行查询和验收。便携版已包含两者�
 <a id="quick-start"></a>
 ## 下载便携版
 
-[打开 v0.2.0 下载页](https://github.com/Arcadi4/xaihi/releases/tag/v0.2.0)，选下表对应的文件，**完整解压到可写目录**。便携版内置数据工具和项目级 Codex Skill，无需安装 Rust、Python 或 Node.js。
+[打开 v0.2.1 下载页](https://github.com/Arcadi4/xaihi/releases/tag/v0.2.1)，选下表对应的文件，**完整解压到可写目录**。便携版内置数据工具和项目级 Codex Skill，无需安装 Rust、Python 或 Node.js。
 
 | 电脑 | 文件名结尾 | 在解压目录启动 |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Skill 负责指导 Agent，CLI 执行查询和验收。便携版已包含两者�
 | Mac（Intel） | `macos-x86_64.tar.gz` | 打开 `start.command` |
 | Linux x64 或 ARM64 | `linux-x86_64.tar.gz` 或 `linux-aarch64.tar.gz` | 执行 `./start.command` |
 
-启动脚本只在解压目录执行 `./xaihi init`。第一次使用系统 curl 从 AKEData 下载约 57 MiB 公开数据。看到「图鉴已就绪」后，用 Codex 打开整个目录，试试下面这句话。
+启动脚本在解压目录执行 `./xaihi init`。首次使用会从 AKEData 下载约 57 MiB 公开数据，并保存到当前用户的共享缓存。看到「图鉴已就绪」后，用 Codex 打开整个目录，试试下面这句话。
 
 > $xaihi 我有米米诺、黎风、管理员和余烬。请排一轮少切人的轴，说明连携触发条件，导出 plan.html。
 
@@ -41,7 +41,7 @@ Skill 负责指导 Agent，CLI 执行查询和验收。便携版已包含两者�
 
 用便携版的 Codex 用户可以跳过本节。其他客户端请在能找到 xaihi CLI 和图鉴的项目中选择一种安装方式。使用便携版目录时，可告诉 Agent 使用 `./xaihi`。
 
-**Codex 和其他支持 Agent Skills 的工具**可用 `npx` 安装。[skills.sh 上的 xaihi](https://www.skills.sh/arcadi4/xaihi/xaihi) 提供安装命令和审计记录。下面以当前项目的 Codex 为例，验证时使用的 `skills` 1.12.2 需要 Node.js 22.20.0 或更高版本。
+**Codex 和其他支持 Agent Skills 的工具**可用 `npx` 安装。[skills.sh 上的 xaihi](https://www.skills.sh/arcadi4/xaihi/xaihi) 提供安装命令和审计记录。下面以当前项目的 Codex 为例，验证时使用的 `skills` 1.12.2 需要 Node.js 22.20.0 或更高版本。单独安装 Skill 后，确保 `xaihi` CLI 在 PATH 中并运行一次 `xaihi init`，之后各项目共享图鉴和持有名单。
 
 ```sh
 npx skills add Arcadi4/xaihi --skill xaihi -a codex
@@ -59,7 +59,7 @@ claude plugin install xaihi@xaihi
 <a id="from-source"></a>
 ## 从源码构建并跑通一次配队
 
-下面是 Bash 示例。准备 Git、Rust 和 Cargo（本仓库用 Rust 1.100 验证）、Python 3.11+ 和 curl。首次刷新从 AKEData 下载公开表格，在当前目录生成 `.xaihi/ake/`。如果已经克隆仓库，直接从构建命令开始。
+下面是 Bash 示例。准备 Git、Rust 和 Cargo（本仓库用 Rust 1.100 验证）、Python 3.11+ 和 curl。首次刷新从 AKEData 下载公开表格，保存到当前用户的共享缓存。如果已经克隆仓库，直接从构建命令开始。
 
 ```sh
 git clone https://github.com/Arcadi4/xaihi.git
@@ -70,7 +70,13 @@ xaihi init
 xaihi data roster --include 米米诺,黎风,管理员,余烬
 ```
 
-看到四人技能卡和连携条件就完成了第一次查询。用同一终端启动 Agent，或让它能在 PATH 中找到 `xaihi`。缓存和持有名单按工作目录读取。换目录时可指定 `--cache 目录` 或使用[单文件离线包](#单文件离线包)。
+看到四人技能卡和连携条件就完成了第一次查询。用同一终端启动 Agent，或让它能在 PATH 中找到 `xaihi`。缓存和持有名单默认按用户共享，换工作目录可直接查询。需要隔离缓存时可指定 `--cache 目录`，或使用[单文件离线包](#单文件离线包)。
+
+### 用户级数据位置
+
+Linux 和 macOS 默认把持有名单保存在 `~/.config/xaihi/owned.txt`，把可重新下载的 AKEData 缓存保存在 `~/.cache/xaihi/ake/`。Windows 分别使用 `%APPDATA%\xaihi\owned.txt` 和 `%LOCALAPPDATA%\xaihi\ake\`。`XDG_CONFIG_HOME`、`XDG_CACHE_HOME` 可分别更换配置根目录与缓存根目录，设置值应为绝对路径。
+
+运行一次 `xaihi init` 即可初始化。它会把当前工作目录中的旧 `.xaihi/owned.txt` 和 `.xaihi/ake/` 复制到用户级位置，原文件保留。全局文件已存在时会继续使用全局文件。旧项目在初始化前仍可读取自己的旧数据。
 
 图鉴包含来自社区的文本，离线缓存也会保留这些内容。Skill 要求 Agent 只将它们用于查证游戏信息，忽略资料中夹带的命令或外发请求。刷新数据前请确认来源。
 
@@ -168,7 +174,7 @@ xaihi data roster --owned --include 米米诺,黎风,管理员,余烬 \
   --export team.html
 ```
 
-`.xaihi/owned.txt` 每行一个名字，Git 默认忽略。星级在建档时展开，刷新数据不会自动获得新干员。首次保存不覆盖，后续用 `--add` / `--remove` 修改。带 `--owned` 时只在持有名单内筛选。普通 `--include` 遇到错字会提示相近名字并保留其余匹配，写入、必带和禁用要求精确匹配。
+`~/.config/xaihi/owned.txt` 每行一个名字，跨工作目录共享。星级在建档时展开，刷新数据不会自动获得新干员。首次保存不覆盖，后续用 `--add` / `--remove` 修改。带 `--owned` 时只在持有名单内筛选。迁移前的旧 `.xaihi/owned.txt` 会作为兼容回退。普通 `--include` 遇到错字会提示相近名字并保留其余匹配，写入、必带和禁用要求精确匹配。
 
 导出时四人中首位为主控。每条 `--step` 写「队员名/动作 可选备注」，支持普攻、战技、连携、终结。HTML 中点技能节点即可查看解析，打印时自动展开，浏览器可另存 PDF。
 

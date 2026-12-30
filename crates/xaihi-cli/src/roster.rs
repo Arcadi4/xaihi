@@ -15,9 +15,13 @@ use xaihi_pack::xaip::{Card, Roster, View, XaipPackSource};
 
 type Groups<'a> = HashMap<&'a str, Vec<&'a Card>>;
 
+pub(super) fn migrate_legacy_inventory() -> Result<(), Failure> {
+    inventory::migrate_legacy()
+}
+
 #[derive(clap::Args)]
 pub(super) struct Options {
-    /// Local AKEData directory (default .xaihi/ake)
+    /// AKEData directory (default user cache, XDG_CACHE_HOME/xaihi/ake)
     #[arg(long)]
     cache: Option<PathBuf>,
     /// Include all operators of these rarities
@@ -73,7 +77,8 @@ impl Options {
 fn cached(cache: Option<&Path>, view: View) -> Result<Roster, Failure> {
     let mut args = vec![
         cache
-            .unwrap_or(crate::refresh::cache())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(crate::refresh::cache_for_read)
             .join("roster.json")
             .into_os_string(),
     ];

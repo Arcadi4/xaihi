@@ -22,7 +22,7 @@ pub(crate) struct Options {
     input: PathBuf,
     #[arg(long)]
     cache: Option<PathBuf>,
-    /// Require the four names to be in .xaihi/owned.txt
+    /// Require the four names to be in the user's shared operator roster
     #[arg(long)]
     owned: bool,
     /// Create a .json or .html sheet. Use - to include the sheet in the JSON response

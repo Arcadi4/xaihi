@@ -39,25 +39,37 @@ def check(archive):
         root, = Path(tmp).iterdir()
         cli = root / ("xaihi.exe" if os.name == "nt" else "xaihi")
         assert not (root / ".xaihi").exists()
+        config_home = Path(tmp) / "config"
+        cache_home = Path(tmp) / "cache"
+        env = {
+            **os.environ,
+            "PATH": "",
+            "XDG_CONFIG_HOME": str(config_home),
+            "XDG_CACHE_HOME": str(cache_home),
+        }
         for name in ["SKILL.md", "rotation.md", "lab.md", "agents/openai.yaml", "LICENSE"]:
             assert (root / ".agents/skills/xaihi" / name).is_file()
         for name in ["tools/endaxis/run.mjs", "fixtures/rotation/mimino.axis", "fixtures/rotation/attacks.toml",
                      "start.cmd" if os.name == "nt" else "start.command"]:
             assert (root / name).is_file()
 
-        def run(*args, expect=0):
-            p = subprocess.run([cli, *args], cwd=root, capture_output=True, encoding="utf-8",
-                               env={**os.environ, "PATH": ""}, timeout=40)
+        def run(*args, expect=0, cwd=root):
+            p = subprocess.run([cli, *args], cwd=cwd, capture_output=True, encoding="utf-8",
+                               env=env, timeout=40)
             assert p.returncode == expect, (p.args, p.stderr, p.stdout[:250])
             return p.stdout
 
         run("init", "--offline", expect=1)
-        assert not (root / ".xaihi/ake/roster.json").exists()
         cache(root / ".xaihi/ake")
-        assert "图鉴已就绪" in run("init", "--offline")
+        run("data", "refresh", "--cache", str(root / ".xaihi/ake"), "--offline")
         owned = root / ".xaihi/owned.txt"
+        owned.parent.mkdir(parents=True, exist_ok=True)
         owned.write_text("甲\n", encoding="utf-8")
-        index = root / ".xaihi/ake/roster.json"
+        assert "甲" in run("data", "roster", "--owned", "--names")
+        assert "图鉴已就绪" in run("init", "--offline")
+        index = cache_home / "xaihi/ake/roster.json"
+        global_owned = config_home / "xaihi/owned.txt"
+        assert index.is_file() and owned.is_file() and global_owned.read_bytes() == owned.read_bytes()
         previous = index.stat().st_mtime_ns
         assert "图鉴已就绪" in run("init")
         # Launch from outside the workspace, as a desktop file manager may do.
@@ -65,11 +77,13 @@ def check(archive):
             launcher = [os.environ["COMSPEC"], "/d", "/c", str(root / "start.cmd")]
         else:
             launcher = [root / "start.command"]
-        started = subprocess.run(launcher, input=b"\n", cwd=tmp, capture_output=True, timeout=30)
+        launcher_env = {**env, "PATH": os.environ.get("PATH", "")}
+        started = subprocess.run(launcher, input=b"\n", cwd=tmp, capture_output=True, env=launcher_env,
+                                 timeout=30)
         assert started.returncode == 0 and "图鉴已就绪".encode() in started.stdout, started
         assert not (Path(tmp) / ".xaihi").exists()
-        assert previous == index.stat().st_mtime_ns and owned.read_bytes().strip().decode() == "甲"
-        assert "甲" in run("data", "roster", "--owned", "--names")
+        assert previous == index.stat().st_mtime_ns and global_owned.read_bytes().strip().decode() == "甲"
+        assert "甲" in run("data", "roster", "--owned", "--names", cwd=tmp)
         assert "乙" in run("data", "roster", "--include", "甲,乙,丙,丁")
         (root / "测试 轴.axis").write_text(HEAD + BODY, encoding="utf-8")
         assert json.loads(run("compile", "测试 轴.axis"))["ok"]

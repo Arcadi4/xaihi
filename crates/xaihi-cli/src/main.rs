@@ -4,6 +4,7 @@ mod refresh;
 mod review;
 mod roster;
 mod run;
+mod user_dirs;
 
 use clap::{Parser, Subcommand};
 use std::{path::PathBuf, process::ExitCode};
@@ -37,7 +38,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Prepare the local catalog once. Reuse an existing index without networking
+    /// Prepare the user-wide catalog once. Reuse an existing index without networking
     Init {
         /// Rebuild a missing index only from cached tables
         #[arg(long)]

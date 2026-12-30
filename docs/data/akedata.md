@@ -2,7 +2,7 @@
 
 [上游调用指南](https://github.com/NagiYume/AKEDatabase/blob/main/DATA_API.md) · [版本清单](https://data.akedata.wiki/manifest.json) · [资产索引](https://data.akedata.wiki/asset-sync-index.json)
 
-使用 Python 3.11+ 与 curl，从仓库根目录执行。默认跟随 manifest.latest，在线运行刷新清单，按大小和 MD5 复用文件。首次下载约 57 MiB。保持原始数据与生成物在忽略目录中，发布前另核对上游使用范围。
+使用 Python 3.11+ 与 curl。默认跟随 manifest.latest，在线运行刷新清单，按大小和 MD5 复用文件。首次下载约 57 MiB。保持原始数据与生成物在忽略目录中，发布前另核对上游使用范围。
 
 ```sh
 cargo build --release --locked
@@ -15,15 +15,15 @@ python3 -B -m unittest discover -s tools/ake
 
 ## 刷新范围
 
-`xaihi init` 只在本地缺少 roster.json 时执行首次刷新，已有索引时读取并检查干员和装备。用 `init --offline` 禁止首次联网。已有损坏索引时需要显式刷新。
+`xaihi init` 默认在用户级缓存目录初始化图鉴，已有索引时读取并检查干员和装备。Linux/macOS 默认路径为 `~/.cache/xaihi/ake/`，Windows 为 `%LOCALAPPDATA%\xaihi\ake\`。用 `init --offline` 禁止首次联网。已有损坏索引时需要显式刷新。
 
-`data refresh` 只刷新当前工作目录下的 `.xaihi/ake/`，不改模拟包、轴和其他文件格式。原样保存 manifest.json、asset-sync-index.json、public/.../TableCfg/ 下的八张表和 public/Json/ 下映射引用的 SkillData、BuffData。默认只拉清单与八张表，不需要任何参考干员的模拟脚本。[普攻连段的时间轴](../rotation-compiler.md#attack-data)需单独获取。只有显式指定 `--profile` 才额外读取映射中的技能与效果资源。每次联网重新获取两份清单，downloaded 仅统计重新下载的数据文件。下载或校验失败时不发布待写入内容。文件逐个替换，请勿并发写入同一缓存。
+`data refresh` 默认刷新用户级缓存，不改模拟包、轴和其他文件格式。用 `--cache` 可指定另一目录。原样保存 manifest.json、asset-sync-index.json、public/.../TableCfg/ 下的八张表和 public/Json/ 下映射引用的 SkillData、BuffData。默认只拉清单与八张表，不需要任何参考干员的模拟脚本。[普攻连段的时间轴](../rotation-compiler.md#attack-data)需单独获取。只有显式指定 `--profile` 才额外读取映射中的技能与效果资源。每次联网重新获取两份清单，downloaded 仅统计重新下载的数据文件。下载或校验失败时不发布待写入内容。文件逐个替换，请勿并发写入同一缓存。
 
 刷新与离线导入可传相同的 --cache、--profile 和 --version。优先级为命令行版本、配置中的 version、清单最新版本。历史版本若只在刷新时指定，离线导入也需显式传入。日常本地查询不会自动联网。
 
 ## 本地配队查询
 
-已有旧索引时执行一次 `xaihi data refresh --offline` 补齐星级、属性、职业及武器类型。没有缓存时先联网刷新一次。查询不联网，也不会写入缓存。
+已有旧索引时执行一次 `xaihi data refresh --offline` 补齐星级、属性、职业及武器类型。没有缓存时先联网刷新一次。查询不联网，也不会写入缓存。持有名单默认在 Linux/macOS 的 `~/.config/xaihi/owned.txt`，Windows 的 `%APPDATA%\xaihi\owned.txt`。旧工作区名单会在 `xaihi init` 时复制到用户级位置，原件保留。
 
 ```sh
 xaihi data roster --rarity 4,5 --include 管理员,洛茜
@@ -32,7 +32,7 @@ xaihi data roster --rarity 5 --include 小刻,洁尔佩塔 --must 小刻 --exclu
 xaihi data roster --include 佩丽卡,艾维文娜 --combo-only
 ```
 
-可以指定 --cache。星级和额外姓名或 ID 取并集，未指定条件时显示全部。名字精确匹配，同名记录按资料和技能说明归组。加 `--full` 可查看普攻、技能名称、职业与武器枚举。每条技能说明保留触发前提，避免仅凭“治疗”等关键词推断稳定性。
+可以指定 --cache 覆盖默认缓存目录。星级和额外姓名或 ID 取并集，未指定条件时显示全部。名字精确匹配，同名记录按资料和技能说明归组。加 `--full` 可查看普攻、技能名称、职业与武器枚举。每条技能说明保留触发前提，避免仅凭“治疗”等关键词推断稳定性。
 
 --must 与 --exclude 接收逗号分隔的姓名。先用 --rarity 和 --include 指定持有池，必带不会扩大它。未指定持有池时范围是全图鉴。必带缺失、必带与禁用冲突、必带超过四位、未知姓名会报错。查询允许少于四人，方便单独查技能。星级人数上限和最终四人约束仍由选队者核对。
 
@@ -63,7 +63,7 @@ xaihi --bundle "$bundle" data evidence skill/技能ID
 
 - `target/ake/generated/endfield.xaip` 由 import_ake.py 从同一组已校验输入构建，默认包含名单、目录和来源报告，`programs` 为空。见 [XAIP v1](../xaip.md)。单独刷新原始缓存不会修改已生成的快照。
 
-- `.xaihi/ake/roster.json` 由 refresh 在本地生成，含版本、干员 ID、中文名称、技能组类型、说明与技能 ID。--offline 也可重建。技能组类型 0、1、2、3 在当前映射中分别对应普攻、战技、终结技、连携技。保留数值占位符，缺失说明留空。仅供筛选，不能证明具体轴成立。
+- `<cache>/roster.json` 由 refresh 在本地生成，含版本、干员 ID、中文名称、技能组类型、说明与技能 ID。默认 `<cache>` 为用户级缓存目录，`--offline` 也可重建。技能组类型 0、1、2、3 在当前映射中分别对应普攻、战技、终结技、连携技。保留数值占位符，缺失说明留空。仅供筛选，不能证明具体轴成立。
 - 冷却（秒）与消耗取自 SkillPatchTable，等级取刷新配置的 rank。按技能组 ID 列表顺序用斜线分隔，详细模式会列出每段 ID。零值只对应当前分支。例如当前等级 9 的洛茜连携为 15 秒和 0 秒，不能据此推断整组可无冷却重复。旧索引仍可读说明，缺失或不唯一的补丁显示未知。用 data refresh --offline 可从已有原表重建。
 
 - `target/ake/generated/catalog.json` 按原始 ID 索引干员、指定等级技能参数、武器、装备和套装。保留原始枚举与黑板键。语言表 ID 可超出 JavaScript 安全整数范围，读取原表时保留整数精度。
