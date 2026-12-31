@@ -21,7 +21,7 @@ Skill 负责指导 Agent，CLI 执行查询和验收。便携版和新版分平�
 <a id="quick-start"></a>
 ## 下载便携版
 
-[打开 v0.4.0 下载页](https://github.com/Arcadi4/xaihi/releases/tag/v0.4.0)，选下表对应的文件，**完整解压到可写目录**。便携版内置数据工具和项目级 Codex Skill，无需安装 Rust、Python 或 Node.js。
+[打开 v0.4.1 下载页](https://github.com/Arcadi4/xaihi/releases/tag/v0.4.1)，选择以 `xaihi-0.4.1-` 开头、与下表对应的文件，**完整解压到可写目录**。便携版内置数据工具和项目级 Codex Skill，无需安装 Rust、Python 或 Node.js。
 
 | 电脑 | 文件名结尾 | 在解压目录启动 |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ Skill 负责指导 Agent，CLI 执行查询和验收。便携版和新版分平�
 | Mac（Intel） | `macos-x86_64.tar.gz` | 打开 `start.command` |
 | Linux x64 或 ARM64 | `linux-x86_64.tar.gz` 或 `linux-aarch64.tar.gz` | 执行 `./start.command` |
 
-想自己录入干员，可以在初始化后从解压目录运行 `./xaihi`（Windows 用 `.\xaihi.exe`），打开[终端界面](#在终端看干员动作配装与回放)。
+想自己录入干员，可以直接从解压目录运行 `./xaihi`（Windows 用 `.\xaihi.exe`），打开[终端界面](#在终端看干员动作配装与回放)。
 
 启动脚本在解压目录执行 `./xaihi init`。首次使用会从 AKEData 下载约 57 MiB 公开数据，并保存到当前用户的共享缓存。看到「图鉴已就绪」后，用 Codex 打开整个目录，试试下面这句话。
 
@@ -45,13 +45,31 @@ Skill 负责指导 Agent，CLI 执行查询和验收。便携版和新版分平�
 
 用便携版的 Codex 用户可以跳过本节。其他客户端可以选择以下方式。
 
-**分平台 Skill 包**（新版打包脚本生成）包含 `bin/xaihi`、数据工具、回放适配器和使用指南。将对应系统的 `xaihi-skill-版本-系统-架构` 压缩包完整解压到客户端的技能目录，保留整个 `xaihi/`。无需设置 PATH 或安装 Node.js。游戏数据单独初始化。
-
-**Codex 和其他支持 Agent Skills 的工具**可用 `npx` 安装。[skills.sh 上的 xaihi](https://www.skills.sh/arcadi4/xaihi/xaihi) 提供安装命令和审计记录。下面以当前项目的 Codex 为例，验证时使用的 `skills` 1.12.2 需要 Node.js 22.20.0 或更高版本。仓库版 Skill 可复用 PATH 中的 xaihi。未安装 CLI 时，通过 `node "<Skill目录>/scripts/xaihi.mjs" init` 准备工具和图鉴。启动器使用系统 curl 和 tar，首次从 GitHub 下载匹配平台的 v0.4.0 便携包，校验内置 SHA256 后缓存。后续复用该版本，不修改 PATH。
+**通过 npx 安装**　在 Codex 中全局使用（已用 skills 1.13.1 验证）。去掉 `-g` 可仅安装到当前项目。更多客户端见 [skills.sh](https://www.skills.sh/arcadi4/xaihi/xaihi)。
 
 ```sh
-npx skills add Arcadi4/xaihi --skill xaihi -a codex
+npx skills add Arcadi4/xaihi --skill xaihi -a codex -g
 ```
+
+重新打开会话，告诉 Agent「$xaihi 我有佩丽卡、庄方宜和弧光，帮我配队」。Agent 可通过 Skill 启动器准备 CLI 和图鉴。首次需要 Node.js、curl 和 tar。启动器从 GitHub Release 下载本机的 v0.4.1 便携包，核对 SHA256 后缓存。首次初始化还需下载约 57 MiB 的公开图鉴。普通使用不会修改 PATH。
+
+**想自己打开 TUI？** 全局安装后运行以下命令。在 Windows PowerShell 中同样可以使用 `$HOME`。项目安装时将 `$HOME/.agents` 改为 `./.agents`。
+
+```sh
+node "$HOME/.agents/skills/xaihi/scripts/xaihi.mjs"
+```
+
+首次按 `i` 下载图鉴，成功后可直接录入干员。也可以给同一入口传入 `init`、`data roster --owned` 等命令。
+
+**可选：注册终端命令**　全局安装后如需直接输入 `xaihi`，执行一次下面的命令。它会创建指向本机 Skill 的用户命令，保留已存在的同名程序。请保留 Skill 目录和 Node.js。
+
+```sh
+node "$HOME/.agents/skills/xaihi/scripts/xaihi.mjs" --install-cli
+```
+
+按提示重新打开终端。Linux 和 macOS 使用 `~/.local/bin/xaihi`，仅在目录不在 PATH 时向当前 Bash、Zsh 或 Fish 的配置追加一条路径设置。其他 shell 请按提示配置 PATH。Windows 使用 `%LOCALAPPDATA%\xaihi\bin\xaihi.cmd`，必要时追加到用户 PATH。移除命令时删除对应的启动文件即可，其他程序也可能使用的路径可保留。
+
+**不想安装 Node.js？** 在[发布页](https://github.com/Arcadi4/xaihi/releases/tag/v0.4.1)选对应系统的 `xaihi-skill-0.4.1-系统-架构` 包，完整解压到客户端的技能目录，保留整个 `xaihi/`。包内自带 `bin/xaihi`、数据工具、回放适配器和使用指南。通用版 `xaihi-skill-v0.4.1.zip` 与 npx 安装的 Skill 相同，按需下载 CLI。
 
 **Claude Code** 可通过本仓库维护的社区市场安装。
 
@@ -59,8 +77,6 @@ npx skills add Arcadi4/xaihi --skill xaihi -a codex
 claude plugin marketplace add Arcadi4/xaihi
 claude plugin install xaihi@xaihi
 ```
-
-**旧版手动安装**可[下载独立 Skill 0.4.0](https://github.com/Arcadi4/xaihi/releases/download/v0.4.0/xaihi-skill-v0.4.0.zip)。该版本的通用 ZIP 只有指南，需要另备 CLI。重新打开会话后，在 Codex 中用 `$xaihi` 加上你的名单和需求。
 
 <a id="from-source"></a>
 ## 从源码构建并跑通一次配队
@@ -80,7 +96,7 @@ xaihi data roster --include 米米诺,黎风,管理员,余烬
 
 ### 在终端看干员动作、配装与回放
 
-**TUI 目前还是半成品。** 源码版沿用终端的前景、背景和 ANSI 配色，选中项反显。图鉴缺失时可按 `i` 初始化，失败后按 `i` 重试。默认只显示简短原因和处理建议，排查问题时可设置 `XAIHI_DEBUG=1` 查看数据工具的详细错误。
+**TUI 目前还是半成品。** 界面沿用终端的前景、背景和 ANSI 配色，选中项反显。图鉴缺失时可按 `i` 初始化，失败后按 `i` 重试。默认只显示简短原因和处理建议，排查问题时可设置 `XAIHI_DEBUG=1` 查看数据工具的详细错误。
 
 图鉴就绪后，直接运行 `xaihi` 进入交互界面（至少 64 列、14 行）。也可以显式使用 `xaihi tui` 或 `xaihi --bundle 文件.xaip tui`。非交互环境下无参数显示帮助。所有原有子命令仍直接执行。
 

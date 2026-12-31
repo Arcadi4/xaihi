@@ -5,22 +5,20 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { installCommand } from './install-command.mjs';
 
 const windows = process.platform === 'win32';
 const exe = windows ? 'xaihi.exe' : 'xaihi';
-const bundled = fileURLToPath(new URL('../bin/' + exe, import.meta.url));
-const version = '0.4.0';
+const version = '0.4.1';
 const checksums = {
-  'linux-aarch64': '460f46b5ebed85711f697b3e375056d18af290fdba44db6d33f87fe622f8b6c5',
-  'linux-x86_64': '550c9392002ec885f820eb18d581d8cf0b691c1f942efd27fe2c4097bcef84b6',
-  'macos-aarch64': '9166d4306ee4523875f80ac7f4c1bb7f8ac31647e1a4aa06c02dc069236a79bc',
-  'macos-x86_64': 'dadd0f9fb4416e3be81ba9ad8e3c53ec953af54ae05798e0f6e50799c9380584',
-  'windows-x86_64': 'dc5458e55c54d746375a9eb9230eb5533df3ded9d55220cffbebda192f7a3533',
+  'linux-aarch64': 'de883d825b9ecd12a4d43cd10c57e476ed3a81b13121f9ed9e67afe0bccc45b0',
+  'linux-x86_64': '8d51f2069eb9ea9ccbc7b826ebe73f40d8f65b345f61c3c28d5a05f0ec694cfc',
+  'macos-aarch64': '1cfef4d135550f73d71bff3b8cafd507ec30057ddb00256fbccd295235ec89eb',
+  'macos-x86_64': '65afe83460aa737667d1f3302f0e022001907b264fdb9242550395fe6efdd386',
+  'windows-x86_64': 'aa579b98ffb871beff384bbd91b958fe2565e6956317e1abd74f22f005d1559b',
 };
 
 function resolveCli(offline) {
-  if (existsSync(bundled)) return bundled;
   const os = { linux: 'linux', darwin: 'macos', win32: 'windows' }[process.platform];
   const cpu = { x64: 'x86_64', arm64: 'aarch64' }[process.arch];
   const platform = os + '-' + cpu;
@@ -60,31 +58,18 @@ function resolveCli(offline) {
   }
 }
 
-// The pinned v0.4.0 portable worker predates friendly catalog errors.
-function run(cli, args) {
-  if (process.env.XAIHI_DEBUG === '1' || cli === bundled)
-    return spawnSync(cli, args, { stdio: 'inherit' });
-  const tui = process.stdin.isTTY && process.stdout.isTTY && (!args.length || args[0] === 'tui');
-  const check = tui ? ['doctor'] : args;
-  const result = spawnSync(cli, check, { stdio: ['inherit', tui ? 'ignore' : 'inherit', 'pipe'], encoding: 'utf8' });
-  if (result.error) return result;
-  if (tui && result.status === 0) return spawnSync(cli, args, { stdio: 'inherit' });
-  const err = result.stderr || '';
-  if (result.status && /invalid roster[.]json/.test(err))
-    throw new Error(err.includes('Errno 2') ? '尚未初始化图鉴，请用同一入口运行 init。' : '图鉴读取失败，请运行 data refresh --offline 重建索引。');
-  if (result.status && (args[0] === 'init' || args[0] === 'data' && args[1] === 'refresh'))
-    throw new Error(args.includes('--offline') ? '本地图鉴不完整，请联网运行 data refresh。' : '图鉴准备失败，请检查网络和缓存目录权限后重试。');
-  if (err) process.stderr.write(err);
-  return result;
-}
-
 try {
   const args = process.argv.slice(2);
-  const cli = resolveCli(args.includes('--offline'));
-  const result = run(cli, args);
-  if (result.error) throw new Error('无法启动 xaihi，请检查执行权限或重新安装对应平台的 Skill 包。');
-  process.exitCode = result.status ?? 1;
+  if (args[0] === '--install-cli') {
+    if (args.length !== 1) throw new Error('请单独使用 --install-cli 注册终端命令。');
+    installCommand(import.meta.url);
+  } else {
+    const cli = resolveCli(args.includes('--offline'));
+    const result = spawnSync(cli, args, { stdio: 'inherit' });
+    if (result.error) throw new Error('无法启动 xaihi，请检查执行权限或重新安装对应平台的 Skill 包。');
+    process.exitCode = result.status ?? 1;
+  }
 } catch (e) {
-  console.error(e.code ? '无法写入 xaihi 缓存，请检查用户目录权限和磁盘空间。' : e.message);
+  console.error(e.code ? '无法写入 xaihi 用户目录，请检查权限和磁盘空间。' : e.message);
   process.exitCode = 1;
 }

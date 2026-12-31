@@ -14,6 +14,7 @@ license: MIT
 
 - 分平台 Skill 自带 `bin/xaihi`（Windows 为 `bin/xaihi.exe`），直接运行。便携发行包内的 Skill 则用包根目录的可执行文件。
 - 通过 npx、仓库或插件安装时，优先用 `node "<Skill目录>/scripts/xaihi.mjs"`，后接子命令。若已有同版或更新的 xaihi，也可直接调用。启动器首次从 GitHub Release 下载本机版本、核对 SHA256 并缓存。后续子命令沿用同一入口。无需修改 PATH。下载失败时说明原因和分平台 Skill 包选项，不反复重试。
+- 玩家只想打开 TUI 时，无参数运行上述入口即可。仅当玩家明确要注册终端命令时，才用全局安装的启动器执行 `--install-cli`。它会创建用户命令，必要时更新当前 shell 配置或 Windows 用户 PATH。遇到已有同名程序时保留原文件。
 - 首次查询若缺图鉴，用同一入口的 `init` 准备共享图鉴，首次联网约 57 MiB。用户要求离线时用 `init --offline` 或已有 `--bundle 文件.xaip`，不要触发启动器下载。准备失败时说明原因和下一步，不向玩家粘贴堆栈或本地路径。
 
 图鉴和名单默认在 Linux/macOS 的 `~/.cache/xaihi/ake/` 与 `~/.config/xaihi/owned.txt`，Windows 的 `%LOCALAPPDATA%\xaihi\ake\` 与 `%APPDATA%\xaihi\owned.txt`。旧工作区 `.xaihi/` 可作回退。
