@@ -64,7 +64,10 @@ def package(tmp):
             out.parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(src, out)
     skill = dest / ".agents/skills/xaihi"
-    shutil.copytree(ROOT / "skills/xaihi", skill)
+    # The repository launcher pins the hashes of these archives. Both native
+    # layouts already carry the executable, so omit that download-only entry.
+    source_skill = ROOT / "skills/xaihi"
+    shutil.copytree(source_skill, skill, ignore=shutil.ignore_patterns("scripts"))
     with (skill / "SKILL.md").open("a", encoding="utf-8") as f:
         f.write("\n## 便携发行包\n\n这个 Skill 与 CLI 一起安装。在用户信任的解压根目录工作，"
                 "将命令中的 xaihi 替换为 " + (r".\xaihi.exe" if WINDOWS else "./xaihi") +
@@ -78,7 +81,7 @@ def package(tmp):
 
     # Keep a standalone native Skill usable offline without PATH, Node or Python.
     standalone = tmp / "native" / "xaihi"
-    shutil.copytree(ROOT / "skills/xaihi", standalone)
+    shutil.copytree(source_skill, standalone, ignore=shutil.ignore_patterns("scripts"))
     runtime = standalone / "bin"
     runtime.mkdir()
     for part in [cli.name, "libexec", "licenses", "LICENSE", "tools"]:

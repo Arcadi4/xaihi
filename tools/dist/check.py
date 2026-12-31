@@ -52,7 +52,8 @@ def check(archive):
             "XDG_CONFIG_HOME": str(config_home),
             "XDG_CACHE_HOME": str(cache_home),
         }
-        for name in ["scripts/xaihi.mjs", "SKILL.md", "rotation.md", "lab.md", "agents/openai.yaml", "LICENSE"]:
+        assert not (skill / "scripts/xaihi.mjs").exists()
+        for name in ["SKILL.md", "rotation.md", "lab.md", "agents/openai.yaml", "LICENSE"]:
             assert (skill / name).is_file()
         assert (root / "tools/endaxis/run.mjs").is_file()
         assert (root / "licenses").is_dir()

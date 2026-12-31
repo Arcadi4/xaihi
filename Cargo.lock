@@ -702,7 +702,7 @@ checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 
 [[package]]
 name = "xaihi-cli"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "clap",
  "crossterm",
@@ -717,15 +717,15 @@ dependencies = [
 
 [[package]]
 name = "xaihi-core"
-version = "0.4.0"
+version = "0.4.1"
 
 [[package]]
 name = "xaihi-lab"
-version = "0.4.0"
+version = "0.4.1"
 
 [[package]]
 name = "xaihi-pack"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "rusqlite",
  "serde",
