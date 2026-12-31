@@ -31,7 +31,7 @@ pub(crate) struct Options {
 }
 
 fn build<'a>(
-    program: &Program<'a>,
+    program: &'a Program<'a>,
     roster: &'a Roster,
     owned: bool,
     warnings: &mut Vec<Value>,
@@ -82,6 +82,7 @@ fn build<'a>(
         steps,
         tip: program.tip,
         period_frames: Some(program.period),
+        combo_priority: &program.combo_priority,
     })
 }
 
@@ -240,8 +241,10 @@ fn explain(
     let total = plan.members.len() * loadout::LABELS.len();
     Ok(
         json!({"schema":"xaihi.compile.v1","ok":true,"simulated":false,"version":roster.version,
-        "team":program.team,"teamLine":program.team_line,"unassigned":unassigned,"fps":FPS,"period":program.period,"steps":steps,"gear":gear,
+        "rank":roster.rank,"team":program.team,"teamLine":program.team_line,"unassigned":unassigned,"fps":FPS,"period":program.period,"steps":steps,"gear":gear,
+        "comboPriority":program.combo_priority,
         "equipment":{"filled":filled,"total":total,"pending":pending_gear,"complete":filled==total},
+        "defaultOptimize":program.optimize.is_none(),
         "optimize":program.optimize.or((pending_gear>0).then_some("damage")),
         "warnings":warnings,"pendingEvents":pending,"incomplete":team.incomplete,"expect":program.expect,"expectLine":program.expect_line,"expectLines":program.expect_lines,
         "note":"静态检查。行号只表示本轮更早的候选输入，空列表不能证明无解。未验证命中、资源、窗口或装备触发。"}),

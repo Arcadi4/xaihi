@@ -1,0 +1,47 @@
+# 同帧开窗时先放佩丽卡连携，再放庄方宜连携。30 FPS，庄方宜主控，不含终结技。
+team 庄方宜 佩丽卡 弧光 安塔尔
+gear 庄方宜
+  孤舟
+  壤流轻甲
+  壤流护手
+  壤流短棍
+  悬河供氧栓
+gear 佩丽卡/迷失荒野/清波轻甲/清波手甲/清波定位仪/悬河供氧栓
+gear 弧光/不知归/拓荒护服/拓荒纤维手套/拓荒通信器/拓荒分析仪
+gear 安塔尔/联结点/长息装甲/长息导能护手/长息蓄电核/长息辅助臂
+optimize combo_rate skill_rate dps
+combo-priority 佩丽卡 庄方宜 弧光 安塔尔
+expect
+  no-sp-loss
+  combos >= 10
+  require-target-check
+rotation 1837f
+  0f 安塔尔/战技
+  45f 佩丽卡/战技
+  when 安塔尔/连携.ready +15f
+    安塔尔/连携
+  110f 庄方宜/普攻:attack1
+  132f 庄方宜/普攻:attack2
+  157f 庄方宜/普攻:attack3
+  189f 庄方宜/普攻:attack4
+  214f 庄方宜/普攻:attack5
+  when 佩丽卡/连携.ready +15f
+    佩丽卡/连携
+  275f 庄方宜/连携
+  310f 弧光/连携
+  440f 庄方宜/战技
+  490f 弧光/连携
+  980f 佩丽卡/战技
+  when 安塔尔/连携.ready +15f
+    安塔尔/连携
+  1045f 庄方宜/普攻:attack1
+  1067f 庄方宜/普攻:attack2
+  1092f 庄方宜/普攻:attack3
+  1124f 庄方宜/普攻:attack4
+  1149f 庄方宜/普攻:attack5
+  when 佩丽卡/连携.ready +15f
+    佩丽卡/连携
+  1210f 庄方宜/连携
+  1245f 弧光/连携
+  1375f 庄方宜/战技
+  1425f 弧光/连携

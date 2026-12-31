@@ -21,7 +21,7 @@ export async function loadEndaxis(root) {
   const { serializeProjectDocument } = await load('core/project/serialization');
   const { openProject } = await load('application/openProject');
   const { resolveUniquePlayerActionForSkill: route } = await load('core/game-data/resolvePlayerActionRoute');
-  return { db, build, createEmptyProject, serializeProjectDocument, openProject, route };
+  return { load, db, build, createEmptyProject, serializeProjectDocument, openProject, route };
 }
 
 export function operatorFor(member, db) {
@@ -65,7 +65,13 @@ export function castSource(operator, label, override, api) {
   return { kind: 'operatorSkill', action, skillKey, skillGroupKey: groups[0].key };
 }
 
-export function convert(sheet, api, { frames, skill = [], audit } = {}) {
+export function setDummyHp(scene, hp) {
+  if (hp === undefined) return;
+  requireThat(Number.isSafeInteger(hp) && hp > 0, '木桩生命值须为正整数');
+  scene.level.enemy.enemy.editable.hp = hp;
+}
+
+export function convert(sheet, api, { frames, skill = [], audit, hp } = {}) {
   requireThat(sheet.schema === 'xaihi.team.v1' && sheet.members?.length === 4 &&
     sheet.main_slot === 1 && Array.isArray(sheet.steps) && sheet.steps.length, '需要主控在首位的 xaihi.team.v1 四人配队单');
   requireThat(!sheet.pendingEquipment, 'auto 尚未选定装备，请先运行 xaihi run');
@@ -77,6 +83,7 @@ export function convert(sheet, api, { frames, skill = [], audit } = {}) {
   const project = api.createEmptyProject({ createdWith: 'xaihi', scenarioName: sheet.members[0].name + ' · 计划轴' });
   requireThat(project.schemaVersion === 4 && project.fps === 30, '仅验证过 Endaxis v4 / 30 FPS');
   const scenario = project.scenarios[0];
+  setDummyHp(scenario, hp);
   if (sheet.period_frames !== undefined) {
     requireThat(Number.isSafeInteger(sheet.period_frames) && sheet.period_frames > 0 &&
       sheet.period_frames <= 18000, '单轮周期应为 1 至 18000 帧');
@@ -88,6 +95,14 @@ export function convert(sheet, api, { frames, skill = [], audit } = {}) {
   });
   requireThat(new Set(team).size === 4, '干员不能重复');
   scenario.tracks = team.map((op, i) => makeTrack(sheet.members[i], op, api));
+  if (sheet.combo_priority !== undefined) {
+    const order = sheet.combo_priority;
+    const ids = new Map(sheet.members.map((m, i) => [m.name, scenario.tracks[i].id]));
+    requireThat(Array.isArray(order) && order.length === team.length &&
+      new Set(order).size === team.length && order.every(name => typeof name === 'string' && ids.has(name)),
+      '连携优先级须包含全队四人，每人一次');
+    scenario.battle.comboSkillPriority = { enabled: true, operatorOrder: order.map(name => ids.get(name)) };
+  }
 
   const times = frames?.split(',');
   requireThat(!times || times.length === sheet.steps.length, '--frames 按每步给出帧数，择机步骤用 -');

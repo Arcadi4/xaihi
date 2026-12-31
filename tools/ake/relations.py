@@ -214,18 +214,20 @@ def attach_timing(operators, lookup, revision):
     for row in operators.values():
         for skill in row["skills"]:
             if skill["type"] == 0:
-                steps = attack_sequence(skill["ids"], lookup)
+                steps = attack_sequence(skill["ids"], lambda key: (lookup(key) or {}).get("events"))
                 if steps:
                     skill["basicSequence"] = dict(sharedRevision=revision, steps=steps)
                 continue
             if "facts" not in skill:
                 continue
-            timing = {}
+            timing, operations = {}, {}
             for key in skill["ids"]:
-                events = lookup(key)
-                if events is None:
+                data = lookup(key)
+                if not data or "events" not in data:
                     continue
-                timing[key] = [e for e in events if e["action"] in
+                operations[key] = data["stateOps"]
+                timing[key] = [e for e in data["events"] if e["action"] in
                                ("DamageAction", "LaunchProjectile", "ObtainCostAction")]
             if timing:
-                skill["timing"] = dict(sharedRevision=revision, byId=timing)
+                skill["timing"] = dict(sharedRevision=revision, byId=timing,
+                                       stateOpsById=operations, evidenceOnly=True)

@@ -2,8 +2,70 @@
 import assert from 'node:assert/strict';
 import { convert, loadEndaxis } from './export.mjs';
 import { dataRevision } from './revision.mjs';
+import { better, periods, efficiency } from './efficiency.mjs';
+import { observe } from './observations.mjs';
+import { comboCalls, traceIndex } from './trace.mjs';
+import { lineage } from './lineage.mjs';
+import { spHistory } from './loop.mjs';
 import { moveTogether } from './grid.mjs';
 import { offsets, verifyEvents } from './schedule.mjs';
+
+assert.deepEqual(periods('10..19:4', 30, 2, 1), [10,14,18]);
+for (const spec of ['0..2:1','1..2:0','1..9001:1','2..1:1','1..65:1','10..x'])
+  assert.throws(() => periods(spec, 30, 2, 2));
+const fast = { period: 30, dps: 1 }, strong = { period: 60, dps: 2 };
+assert(better(fast, strong, 'period dps'));
+assert(!better(fast, strong, 'dps period'));
+assert(!better(fast, fast, 'period'));
+const stats = efficiency({ cycles: 2, period: 30, fps: 30, enemyHp: 100, finalEnemyHp: 90 },
+  [{ id: 'a' }, { id: 'b' }], [{ name: 'A' }, { name: 'B' }],
+  [{ track: 'a', action: 'battleSkill', spCost: 0 }, { track: 'a', action: 'comboSkill' }],
+  { windows: [{ sourceId: 'a', skill: 'c', opened: 0, consumed: 2 }, { sourceId: 'a', skill: 'c', opened: 55 }],
+    cooldowns: [{ sourceId: 'a', skill: 'c', frame: 2 }, { sourceId: 'a', skill: 'c', frame: 32, ready: true }],
+    spClipped: 0, inflictions: [], consumedBuffs: [] });
+assert.deepEqual(stats.scores, { period: 30, damage: 10, dps: 5, skill_rate: 30, combo_rate: 30 });
+assert.equal(stats.actors[0].zeroCostSkills, 1);
+assert.equal(stats.actors[0].cooldownShare, 0.5);
+assert.equal(stats.actors[0].windowUse, 0.5);
+assert.equal(stats.actors[1].windowUse, null);
+assert.equal(stats.actors[1].cooldownShare, null);
+
+const gain = value => ({ event: 'SpChanged', frame: 5,
+  data: { recipient: 'team', gainKind: 'gain', requestedValue: 5, actualValue: value } });
+const changes = [gain(3), gain(2)];
+const { spRecovery } = spHistory(changes, 1, 5, 8);
+assert(spRecovery.reconciled);
+assert.equal(spRecovery.gains[0].received, 3);
+assert.equal(spRecovery.gains[0].requested, 5);
+assert(!spHistory(changes, 2, 5, 8).spRecovery.reconciled);
+
+const burst = { cycles: 2, axis: { steps: [1,2].map(segment => ({ line: 7, frame: 0, segment })) } };
+assert.throws(() => traceIndex('1:7', burst), /段数/);
+assert.throws(() => traceIndex('3:7:2', burst), /未找到/);
+assert.equal(traceIndex('2:7:2', burst).id, 'r2-step-2');
+const win = (event, sourceId, windowSequence, nextSkillKey = 'c') => ({
+  frame: 9, event: 'ComboWindow' + event, sourceId, data: { windowSequence, nextSkillKey } });
+const buff = (event, targetId, castId) => ({ event, frame: 9, targetId,
+  data: { buffId: 'same', instanceId: 0, castId } });
+const facts = observe([
+  win('Opened','a',0),win('Opened','b',1),win('Opened','a',2),win('Opened','a',3),
+  win('Expired','a',2),win('Consumed','a',3,'changed'),
+  buff('BuffApplied','enemy','r1-step-1'),buff('BuffApplied','ally','r1-step-2'),
+  buff('BuffFinished','enemy'),buff('BuffConsumed','enemy','r1-step-2'),
+].map((e,sequence) => ({ ...e, sequence })),burst.axis);
+const [older, other, expired, used] = facts.windows;
+assert.equal(older.clearedBy,3);
+assert.equal(other.cleared,undefined);
+assert.equal(expired.expired,9);
+assert.equal(used.consumedSkill,'changed');
+assert.equal(facts.consumedBuffs[0].applications.length,1);
+assert.equal(facts.consumedBuffs[0].applications[0].source.segment,1);
+const owners = new Map([['a',{ name: 'A', conditions: [{ key: 'k', event: 'hit', skillKey: 'c' }] }]]);
+const call = { frame: 9, producer: { ownerId: 'a', actionId: 'native-combo-condition:k' },
+  response: { name: 'hit' }, observations: [], callOutcome: { purpose: 'comboCandidate', result: true },
+  callId: 0, receiptEnd: 1 };
+assert.equal(comboCalls([call], owners, facts.windows)[0].window,null); // same frame, wrong owner
+assert.equal(comboCalls([{ ...call, receiptEnd: 0 }], owners, facts.windows)[0].window.id,0);
 
 const waitRange = (line, maxDelay) => ({ wait: { line, delay: 1, maxDelay } });
 assert.deepEqual(offsets([waitRange(3, 2), waitRange(5, 2)]),
@@ -29,6 +91,26 @@ consumed.data = { ...window.data, windowSequence: 43 };
 assert(!checkWindow());
 
 const api = await loadEndaxis(process.argv[2]);
+
+// Reused instance number on a different target, same-frame future stack,
+// and an unaddressed consumption must not be joined to the selected input.
+const historyEvent = (sequence, event, targetId, castId, extra = {}) => ({
+  sequence, frame: 5, event, targetId, data: { castId, buffId: 'state', instanceId: 1, ...extra },
+});
+const sampleId = 'r2-step-1';
+const chain = await lineage({ load: api.load, id: sampleId, owners: new Map(),
+  axis: { steps: [{ line: 7, frame: 5 }] }, buffReads: [],
+  inspect: () => ({ copies: [], replacements: [] }),
+  receipts: [
+    historyEvent(0, 'BuffApplied', 'enemy', 'r1-step-1', { layers: 1 }),
+    historyEvent(1, 'BuffApplied', 'other', 'r1-step-1', { layers: 3 }),
+    historyEvent(2, 'BuffConsumed', 'enemy', sampleId),
+    historyEvent(3, 'BuffStackChanged', 'enemy', 'r1-step-1', { delta: 1 }),
+    historyEvent(4, 'BuffConsumed', 'enemy', sampleId, { instanceId: null }),
+  ] });
+assert.deepEqual(chain.history.map(row => row.sequence), [0, 2, 4]);
+assert.equal(chain.history[0].source.round, 1);
+assert(chain.gaps.some(g => g.sequence === 4 && g.reason === 'missingInstance'));
 const sheet = {
   schema: 'xaihi.team.v1', main_slot: 1,
   members: ['chr_0039_mimino', 'chr_0015_lifeng', 'chr_0003_endminf', 'chr_0009_azrila']
@@ -43,6 +125,7 @@ const sheet = {
 };
 sheet.members[0].loadout = [{ id: 'wpn_pistol_0013' }, null, null, null, null];
 const { text, skipped } = convert(sheet, api);
+assert.throws(() => convert({ ...sheet, combo_priority: ['x', 'x', 'y', 'z'] }, api), /连携优先级/);
 const longAxis = structuredClone(sheet);
 longAxis.period_frames = 4500;
 longAxis.steps[3].at_seconds = 135;
@@ -108,6 +191,7 @@ if (process.argv.includes('--battle')) {
   const failure = rehearse(opener, engine, { ...options, cycles: 1 }).report.problems[0];
   assert.equal(failure.event, 'SkillCostUnavailableAtStart');
   assert.equal(failure.id, 'r1-step-2');
+  assert(failure.ultimateEnergyNeed > failure.ultimateEnergyCurrent);
   // Forced casts can start without being legal.
   const original = rehearse(text, engine, options).report;
   assert.equal(original.ok, false);

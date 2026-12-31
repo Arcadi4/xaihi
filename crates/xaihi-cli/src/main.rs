@@ -44,11 +44,18 @@ enum Command {
         #[arg(long)]
         offline: bool,
     },
+    /// Inspect local catalog and replay files without running the backend
+    Doctor {
+        /// Endaxis checkout to inspect (or XAIHI_ENDAXIS)
+        #[arg(long)]
+        source: Option<PathBuf>,
+    },
     /// Advanced rotation experiments and external battle reports
     Guide,
     /// Compile a text rotation into a checked team sheet, without simulating
     Compile(roster::axis::Options),
     /// Resolve equipment and events, replay and verify with trusted local Endaxis
+    #[cfg_attr(not(feature = "lab"), command(visible_alias = "analyze"))]
     Run(Box<run::Options>),
     /// Check per-round constraints and execution evidence
     Review(review::Options),
@@ -122,6 +129,7 @@ fn main() -> ExitCode {
 fn run(cli: &Cli) -> Result<ExitCode, Failure> {
     match &cli.command {
         Command::Init { offline } => refresh::init(*offline, cli.bundle.as_deref()),
+        Command::Doctor { source } => run::doctor(source.as_deref(), cli.bundle.as_deref()),
         Command::Guide => {
             print!("{}", include_str!("../../../skills/xaihi/rotation.md"));
             Ok(())

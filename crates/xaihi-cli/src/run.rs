@@ -21,6 +21,15 @@ pub(crate) struct Options {
     /// Continuous repetitions, up to 18000 frames in total
     #[arg(long, default_value_t = 1)]
     cycles: u32,
+    /// Diagnose one input in the selected replay (ROUND:LINE[:SEGMENT], all one-based)
+    #[arg(long, value_name = "ROUND:LINE[:SEGMENT]")]
+    trace: Option<String>,
+    /// Search cycle lengths in frames, e.g. 720..900:30 (start..end:step)
+    #[arg(long)]
+    periods: Option<String>,
+    /// Additional rotation with the same team, equipment, goals and constraints
+    #[arg(long)]
+    compare: Vec<PathBuf>,
     /// Initial dummy health
     #[arg(long)]
     hp: Option<u64>,
@@ -44,17 +53,15 @@ pub(crate) struct Options {
     json: bool,
 }
 
-pub(crate) fn run(o: &Options, bundle: Option<&Path>) -> Result<ExitCode, Failure> {
-    let source = o
-        .source
-        .clone()
+fn backend(source: Option<&Path>) -> Option<PathBuf> {
+    source
+        .map(Path::to_owned)
         .or_else(|| env::var_os("XAIHI_ENDAXIS").map(PathBuf::from))
         .filter(|p| !p.as_os_str().is_empty())
-        .ok_or_else(|| {
-            Failure::input("请用 --source 指定可信的本地 Endaxis 目录，或设置 XAIHI_ENDAXIS")
-        })?;
-    let exe = env::current_exe().map_err(|e| Failure::input(e.to_string()))?;
-    let adapter = [
+}
+
+fn adapter(exe: &Path) -> Option<PathBuf> {
+    [
         exe.parent().unwrap(),
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
@@ -63,7 +70,37 @@ pub(crate) fn run(o: &Options, bundle: Option<&Path>) -> Result<ExitCode, Failur
     .into_iter()
     .map(|dir| dir.join("tools/endaxis/run.mjs"))
     .find(|path| path.is_file())
-    .ok_or_else(|| Failure::input("缺少本地适配器，请在可执行文件旁保留 tools/endaxis 目录"))?;
+}
+
+pub(crate) fn doctor(source: Option<&Path>, bundle: Option<&Path>) -> Result<(), Failure> {
+    let exe = env::current_exe().map_err(|e| Failure::input(e.to_string()))?;
+    let data = crate::roster::read(bundle, None, xaihi_pack::xaip::View::Sheet)?;
+    let bun = format!("bun{}", env::consts::EXE_SUFFIX);
+    let bun_found = env::split_paths(&env::var_os("PATH").unwrap_or_default())
+        .any(|dir| dir.join(&bun).is_file());
+    let root = backend(source);
+    let has = |name: &str| root.as_ref().is_some_and(|p| p.join(name).is_file());
+    println!(
+        "{}",
+        serde_json::json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "catalog": {"version": data.version, "operators": data.cards.len(), "gear": data.gear.len()},
+            "replayFiles": {"bun": bun_found, "adapter": adapter(&exe).is_some(),
+                "source": has("src/application/simulation/nodeSimulation.ts"),
+                "kernel": has("packages/battle-kernel/compiled/battle.wasm")},
+            "simulated": false
+        })
+    );
+    Ok(())
+}
+
+pub(crate) fn run(o: &Options, bundle: Option<&Path>) -> Result<ExitCode, Failure> {
+    let source = backend(o.source.as_deref()).ok_or_else(|| {
+        Failure::input("请用 --source 指定可信的本地 Endaxis 目录，或设置 XAIHI_ENDAXIS。仅静态检查可用 xaihi compile")
+    })?;
+    let exe = env::current_exe().map_err(|e| Failure::input(e.to_string()))?;
+    let adapter = adapter(&exe)
+        .ok_or_else(|| Failure::input("缺少本地适配器，请在可执行文件旁保留 tools/endaxis 目录"))?;
     let mut cmd = Command::new("bun");
     cmd.arg("--no-install")
         .arg(adapter)
@@ -84,6 +121,15 @@ pub(crate) fn run(o: &Options, bundle: Option<&Path>) -> Result<ExitCode, Failur
         if let Some(path) = path {
             cmd.arg(flag).arg(path);
         }
+    }
+    if let Some(trace) = &o.trace {
+        cmd.arg("--trace").arg(trace);
+    }
+    if let Some(range) = &o.periods {
+        cmd.arg("--periods").arg(range);
+    }
+    for path in &o.compare {
+        cmd.arg("--compare").arg(path);
     }
     if o.owned {
         cmd.arg("--owned");

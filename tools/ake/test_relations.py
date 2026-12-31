@@ -154,7 +154,7 @@ class RelationsTests(unittest.TestCase):
     def test_no_known_damage_from_projectile_only(self):
         rows = self.compile()
         event = dict(action="LaunchProjectile", start=8, end=9)
-        attach_timing(rows, lambda key: [event] if key == "乙3" else None, "r")
+        attach_timing(rows, lambda key: dict(events=[event], stateOps=[]) if key == "乙3" else None, "r")
         skill = rows["enter"]["skills"][0]
         self.assertEqual(skill["facts"][0]["outputs"], [])
         self.assertEqual(skill["timing"]["byId"]["乙3"], [event])

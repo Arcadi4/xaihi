@@ -1,18 +1,15 @@
 // Rehearse a fixed rotation continuously. Endaxis can start a forced cast even
 // when resources, cooldowns, native routes or combo windows disagree.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { loadEndaxis } from './export.mjs';
+import { loadEndaxis, setDummyHp } from './export.mjs';
 import { grid, moveTogether } from './grid.mjs';
 import { dataRevision } from './revision.mjs';
 
 export async function backend(root) {
   const api = await loadEndaxis(root);
-  const path = resolve(root, 'src/application/simulation/nodeSimulation.ts');
-  const { createNodeBattle } = await import(pathToFileURL(path).href);
-  return { ...api, createNodeBattle };
+  const { createNodeBattle, createNodeSimulation } = await api.load('application/simulation/nodeSimulation');
+  return { ...api, createNodeBattle, createNodeSimulation };
 }
 
 function expand(project, period, cycles, hp) {
@@ -23,10 +20,7 @@ function expand(project, period, cycles, hp) {
       scene.markers.length || scene.connections.length || scene.level.kind !== 'singleEnemy' ||
       scene.level.enemy.enemy.source.kind !== 'custom' || scene.inputRecording)
     throw Error('仅支持 xaihi 导出的单场景、单木桩、无额外标记或连线的原始计划');
-  if (hp !== undefined) {
-    if (!Number.isSafeInteger(hp) || hp <= 0) throw Error('木桩生命值须为正整数');
-    scene.level.enemy.enemy.editable.hp = hp;
-  }
+  setDummyHp(scene, hp);
   scene.battle.durationFrames = period * cycles;
   scene.name += ' · ' + period + '帧 × ' + cycles;
   const turns = Array.from({length: cycles}, (_, i) => i * period);
@@ -47,18 +41,43 @@ function expand(project, period, cycles, hp) {
   if (!scene.tracks.some(t => t.skillCasts.length)) throw Error('没有可循环的技能');
 }
 
+// Stop at the failure receipt, before a forced payment or a later same-frame gain.
+export function spHistory(events, end, initial, current) {
+  const gains = new Map();
+  let lastSpend, total = 0;
+  for (let i = end - 1; i >= 0; i--) {
+    const { event, frame, sourceId, data } = events[i];
+    if (event !== 'SpChanged' || data.recipient !== 'team') continue;
+    if (data.actualValue < 0) {
+      lastSpend = { frame, id: data.castId, sourceId, amount: -data.actualValue, balance: data.currentValue };
+      break;
+    }
+    const source = data.spGainSource ?? data.source, kind = data.gainKind;
+    const key = JSON.stringify([sourceId, source, kind]);
+    const row = gains.get(key) ?? { sourceId, source, kind, requested: 0, received: 0 };
+    row.requested += data.requestedValue;
+    row.received += data.actualValue;
+    total += data.actualValue;
+    gains.set(key, row);
+  }
+  const opening = lastSpend?.balance ?? initial;
+  return { lastSpend, spRecovery: { opening, total, gains: [...gains.values()],
+    reconciled: Math.abs(opening + total - current) < 1e-6 } };
+}
+
 function audit(scene, result, period, cycles, db, onEvents) {
   const events = result.receiptHistory.toArray();
   onEvents?.(events);
   const problems = [];
   const inputs = new Set(), started = new Map(), windows = new Set(), hits = new Map();
-  const switches = [];
+  const switches = [], verified = [], costs = new Map();
   const target = scene.level.enemy.id;
   let depleted, death;
   const windowKey = (frame, owner, skill) => JSON.stringify([frame, owner, skill]);
-  for (const { frame, event, sourceId, targetId, data } of events) {
+  for (const [index, { frame, event, sourceId, targetId, data }] of events.entries()) {
     const id = data?.castId;
     if (event === 'SkillInputProcessed' && data.accepted) inputs.add(id);
+    if (event === 'SkillCostApplied' && id) costs.set(id, data.nonReturnedSpCost);
     if (event === 'SkillStarted' && id) started.set(id, { frame, sourceId, skill: data.skillId });
     if (event === 'ComboWindowConsumed') windows.add(windowKey(frame, sourceId, data.nextSkillKey));
     if (targetId === target) {
@@ -76,12 +95,20 @@ function audit(scene, result, period, cycles, db, onEvents) {
       const operation = key => groups?.find(g => g.skillIds.includes(key))?.operationType;
       problems.push({ frame, event, id, reason: data.actualSkillId, plannedSkill: data.skillId,
         plannedOperation: operation(data.skillId), actualOperation: operation(data.actualSkillId) });
-    } else if (event === 'ComboWindowUnavailableAtStart' && data.expectedSkillId) {
+    } else if (event === 'ComboWindowUnavailableAtStart') {
       problems.push({ frame, event, id, reason: data.reason, plannedSkill: data.skillId,
-        expectedOperator: data.expectedOperatorId, expectedSkill: data.expectedSkillId });
+        expectedOperator: data.expectedOperatorId, expectedSkill: data.expectedSkillId,
+        triggerNotModeled: data.triggerNotModeled });
+    } else if (event === 'SkillInputCannotInterruptCurrentSkill') {
+      problems.push({ frame, event, id, currentCastId: data.currentCastId, currentSkillId: data.currentSkillId,
+        currentSkillTimelineFrame: data.currentSkillTimelineFrame });
+    } else if (/^SkillCost(Rejected|UnavailableAtStart|UnavailableAtPayment)$/.test(event)) {
+      const { spNeed, spCurrent, ultimateEnergyNeed, ultimateEnergyCurrent } = data;
+      problems.push({ frame, event, id, spNeed, spCurrent, ultimateEnergyNeed, ultimateEnergyCurrent,
+        ...(spNeed == null ? {} : spHistory(events, index, result.initialResources.sp, spCurrent)) });
     } else if ((event === 'SkillInputProcessed' && !data.accepted) ||
         /^(Skill|ComboWindow|Control).*(Unavailable|Rejected|Cannot|Blocked|Unknown|DifferentSkill|InputInterrupted)/.test(event))
-      problems.push({ frame, event, id, reason: data?.reason ?? data?.actualSkillId });
+      problems.push({ frame, event, id, reason: data?.reason ?? data?.actualSkillId, remainingFrames: data?.remainingFrames });
   }
   if (death !== undefined) problems.push({frame: death, event: 'EnemyLifecycleChanged', reason: 'death'});
   if (depleted !== undefined && (death === undefined || depleted < death))
@@ -109,8 +136,12 @@ function audit(scene, result, period, cycles, db, onEvents) {
     if (hits.has(c.id)) row.damageCasts++;
     if (c.source.action === 'comboSkill' || c.source.skillGroupKey === 'comboSkill') {
       if (windows.has(windowKey(actual.frame, track.id, actual.skill))) row.combos++;
-      else problems.push({ frame, event: 'ComboNotConsumed', id: c.id });
+      else {
+        problems.push({ frame, event: 'ComboNotConsumed', id: c.id });
+        continue;
+      }
     }
+    verified.push({ track: track.id, id: c.id, frame: actual.frame, action: c.source.action, spCost: costs.get(c.id) });
   }
   let sp = result.initialResources.sp, minSp = sp, cursor = 0;
   const points = result.resourceCurves.sp.points;
@@ -131,7 +162,7 @@ function audit(scene, result, period, cycles, db, onEvents) {
     ok: problems.length === 0, period, cycles, initialSp: result.initialResources.sp, minSp, spDelta, finalSp: result.finalResources.sp,
     targetCheck: scene.battle.enemyAutomaticDeath ? 'lifecycle' : 'dummy-hp',
     enemyHp: scene.level.enemy.enemy.editable.hp, finalEnemyHp: result.finalEnemyHealth, rounds, problems };
-  return { report, hits, switches, hpLoss: report.enemyHp - result.finalEnemyHealth };
+  return { report, hits, switches, verified, hpLoss: report.enemyHp - result.finalEnemyHealth };
 }
 
 export function rehearse(text, api, { period, cycles, hp, onEvents }) {

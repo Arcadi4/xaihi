@@ -33,10 +33,10 @@ def buff_references(raw):
 def describe(raw, kind):
     data = raw.get("actionGroupData", {}) if kind == "skill" else raw
     spans = data.get("timelineActions", [])
-    events, other = timeline(spans)
+    result = timeline(spans)
     # A reference can be in an inactive branch. Never infer application from a link.
     refs = buff_references(raw)
-    result = dict(events=events, otherActions=other, buffReferences=refs, types=inventory(raw))
+    result.update(buffReferences=refs, types=inventory(raw))
     result["branches"] = branches(spans, action_type)
     if kind == "skill":
         result.update(subset(raw, ("durationFrame", "exclusiveFrame", "buffs", "toggleBuffs",

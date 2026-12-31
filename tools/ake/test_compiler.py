@@ -89,6 +89,25 @@ class CompilerTests(unittest.TestCase):
         self.assertEqual(p.returncode,0,p.stderr)
         return json.loads(p.stdout)
 
+    def test_doctor_without_backend(self):
+        info = self.call("doctor")
+        self.assertEqual(info["catalog"]["operators"],4)
+        self.assertFalse(info["simulated"])
+        self.assertFalse(info["replayFiles"]["kernel"])
+        self.assertFalse(info["replayFiles"]["bun"])
+
+    def test_combo_priority_does_not_change_main_or_slots(self):
+        order = "乙 甲 丁 丙"
+        code = HEAD+"combo-priority "+order+"\n"+BODY
+        plan = self.call("compile","-","--emit","-",source=code)
+        self.assertEqual(plan["team"],list("甲乙丙丁"))
+        self.assertEqual(plan["sheet"]["combo_priority"],order.split())
+        self.assertEqual(plan["sheet"]["main_slot"],1)
+        self.call("compile","-","--emit","plan.html",source=code)
+        self.assertIn("乙 → 甲 → 丁 → 丙",(self.cwd/"plan.html").read_text())
+        for bad in ["乙 甲 丁", "乙 甲 丁 丁", "乙 甲 丁 戊", order+"\ncombo-priority "+order]:
+            self.call("compile","-",source=code.replace(order,bad),failure="E_PRIORITY")
+
     def test_compile_and_map_source(self):
         code = HEAD+"expect min-combos=1 no-sp-loss\n# 注释\n"+BODY
         obj = self.call("compile","-","--emit","-",source=code)
@@ -187,6 +206,7 @@ class CompilerTests(unittest.TestCase):
         self.assertFalse((self.cwd/"draft.json").exists())
         for invalid, err in [("gear 甲\n  auto\n  auto","E_GEAR"),("gear 甲 foo","E_GEAR"),
                              ("gear 甲 auto\ngear 甲 auto","E_GEAR"),("optimize gold","E_OPTIMIZE"),
+                             ("optimize period period","E_OPTIMIZE"),
                              ("optimize damage\noptimize damage","E_OPTIMIZE")]:
             self.call("compile","-",source=HEAD+invalid+"\n"+BODY,failure=err)
 
@@ -239,7 +259,22 @@ class RotationReplayTests(unittest.TestCase):
                 "--cycles",str(cycles),*extra]
         result = subprocess.run(args,text=True,capture_output=True)
         self.assertEqual(result.returncode,status,result.stderr or result.stdout[:700])
+        if "--human" in extra:
+            return result.stdout
         return result.stderr if status == 1 else json.loads(result.stdout)
+
+    def test_brief_leads_with_failure_or_requested_action(self):
+        src = (ROOT/"fixtures/rotation/priority.axis").read_text()
+        trace = self.replay(src,0,"--human","--trace","2:32",cycles=2)
+        self.assertIn("追踪 第2轮 L32",trace.splitlines()[1])
+        self.assertEqual(trace.count("实际伤害"),6)
+        self.assertEqual(trace.count("← 第1轮 L46"),3)
+        self.assertIn("读取 count → conductCnt=3",trace)
+        self.assertIn("final_rate=6",trace)
+        self.assertNotIn("窗口已用/开启",trace)
+        failed = self.replay(src.replace("1837f","1800f"),2,"--human",cycles=2)
+        self.assertTrue(failed.splitlines()[1].startswith("首错 "))
+        self.assertEqual(failed.count("缺 1.67"),1)
 
     def test_automatic_continuations_keep_relative_and_absolute_times(self):
         sheet = self.cwd/"steps.json"
@@ -294,6 +329,86 @@ period 300f
         strict = self.replay(code.replace("sp_delta >= 0","sp_delta >= 1000"),2,cycles=1)
         self.assertIsNone(strict["search"]["winner"])
         self.assertIn("sp_delta",code.splitlines()[strict["failedExpectationLine"]-1])
+
+    def test_rank_only_passing_variants_and_replay_winner(self):
+        src = (ROOT/"fixtures/rotation/mimino.axis").read_text() + "\noptimize combo_rate skill_rate dps"
+        other, lock = self.cwd/"other.axis", self.cwd/"fixed.axis"
+        other.write_text(src.replace("295f","221f"))
+        best = self.replay(src,0,"--compare",other,"--periods","705..1105:200","--lock",lock)
+        self.assertEqual(best["search"]["tried"],6)
+        self.assertEqual(best["search"]["period"],905)
+        self.assertEqual(best["search"]["file"],str(self.cwd/"plan.axis"))
+        stats = best["efficiency"]
+        self.assertEqual((stats["skills"],stats["combos"]),(9,6))
+        self.assertAlmostEqual(stats["scores"]["combo_rate"],360/stats["seconds"])
+        self.assertEqual(sum(a["consumed"] for a in stats["actors"]),6)
+        self.assertEqual(self.replay(lock.read_text(),0)["efficiency"],stats)
+        self.assertIn("128",self.replay(src,1,"--periods","1..129:1"))
+        other.write_text(src.replace("min-combos=2","min-combos=1"))
+        self.assertIn("--compare",self.replay(src,1,"--compare",other))
+
+    def test_trace_uses_real_condition_calls_and_buff_instances(self):
+        src = (ROOT/"fixtures/rotation/frequency.axis").read_text()
+        report = self.cwd/"trace.json"
+        result = self.replay(src,0,"--trace","2:26","--report",report,cycles=2)
+        trace = result["trace"]
+        self.assertTrue(trace["receiptsMatched"])
+        self.assertEqual(trace["source"]["round"],2)
+        opened = [c for c in trace["combos"] if c["window"]]
+        self.assertEqual(len({c["actor"] for c in opened}),2)
+        self.assertTrue(all(c["passed"] and c["window"]["opened"] == 1837+234 for c in opened))
+        self.assertTrue(any(not c["passed"] and not c["window"] for c in trace["combos"]))
+        axis = json.loads(report.read_bytes())["axis"]
+        self.assertEqual(axis["trace"]["combos"],trace["combos"])
+        self.assertEqual(sum(a["cleared"] for a in result["efficiency"]["actors"]),4)
+        swap, = self.replay(src,0,"--trace","1:29",cycles=1)["trace"]["replacements"]
+        self.assertNotEqual(swap["before"]["instanceId"],swap["after"]["instanceId"])
+        self.assertEqual(swap["before"]["source"]["line"],28)
+        consumed = next(b for b in axis["observations"]["consumedBuffs"] if b["frame"] == 446)
+        self.assertEqual(consumed["applications"][-1]["source"]["line"],29)
+        self.assertEqual(consumed["instanceId"],swap["after"]["instanceId"])
+        hit = self.replay(src,0,"--trace","1:31",cycles=1)["trace"]["hits"][0]
+        self.assertGreater(hit["actualDamage"],0)
+        self.assertEqual(hit["targetId"],consumed["targetId"])
+        self.assertAlmostEqual(hit["skillMultiplierPercent"],100*hit["skillMultiplierCalculation"]["result"],places=4)
+        failed = self.replay(src.replace("1837f","1800f"),2,cycles=2)["review"]["firstProblem"]
+        self.assertEqual(failed["spNeed"],100)
+        self.assertAlmostEqual(failed["spCurrent"],98.33,places=2)
+        self.assertEqual(failed["lastSpend"]["source"]["line"],18)
+        self.assertTrue(failed["spRecovery"]["reconciled"])
+        self.assertAlmostEqual(failed["spRecovery"]["total"],8)
+        self.assertEqual(failed["spRecovery"]["gains"][0]["source"],"autoRecovery")
+
+    def test_trace_crosses_cast_and_round_boundaries(self):
+        src = (ROOT/"fixtures/rotation/priority.axis").read_text()
+        report, project, lock = (self.cwd/name for name in ("report.json","plan.json","fixed.axis"))
+        result = self.replay(src,0,"--trace","2:32","--report",report,
+                             "--project",project,"--lock",lock,cycles=2)
+        scene = json.loads(project.read_bytes())["scenarios"][0]
+        self.assertEqual(scene["level"]["enemy"]["enemy"]["editable"]["hp"],10000000)
+        self.assertEqual(scene["battle"]["comboSkillPriority"],
+                         dict(enabled=True,operatorOrder=["track-2","track-1","track-3","track-4"]))
+        self.assertEqual(result["efficiency"]["actors"][2]["combos"],8)
+        self.assertEqual(result["efficiency"],self.replay(lock.read_text(),0,cycles=2)["efficiency"])
+        trace = result["trace"]
+        state = trace["lineage"]
+        self.assertEqual(state["gaps"],[])
+        self.assertEqual([e["source"]["line"] for e in state["history"]],[20,22,29,30,30,32])
+        self.assertEqual(state["history"][1]["delta"],1)
+        swap, = state["replacements"]
+        self.assertEqual(swap["after"]["instanceId"],trace["consumedBuffs"][0]["instanceId"])
+        read, = trace["buffReads"]
+        self.assertEqual(read["value"],3)
+        self.assertTrue(any(c["to"]==read["desiredKey"] and c["value"]==read["value"] and
+                            c["subject"]["instanceId"]==swap["after"]["instanceId"] for c in state["copies"]))
+        self.assertEqual([h["entity"]["source"]["round"] for h in trace["hits"]],[1,1,1,2,2,2])
+        detail = json.loads(report.read_bytes())["axis"]["trace"]
+        graphs = detail["lineage"]["graphs"]
+        edges = {e["relation"] for g in graphs for e in g["edges"]}
+        self.assertTrue({"previousState","consumedBuff","producedBy","ownedBy","modifiedBy"} <= edges)
+        for h in detail["hits"]:
+            g = next(g for g in graphs if g["sequence"] == h["sequence"])
+            self.assertEqual(sorted(m["index"] for m in g["modifiers"]),list(range(len(h["appliedDamageModifiers"]))))
 
     def test_compile_run_and_locate_failure(self):
         report = self.cwd/"report.json"

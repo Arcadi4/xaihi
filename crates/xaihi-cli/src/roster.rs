@@ -50,7 +50,8 @@ pub(super) struct Options {
     full: bool,
     #[arg(long, hide = true)]
     compact: bool,
-    #[arg(long, hide = true, value_enum, num_args = 0..=1,
+    /// Static skill evidence, including conditional state operations in --mechanics=json
+    #[arg(long, help_heading = "Output", value_enum, num_args = 0..=1,
           default_missing_value = "text", require_equals = true,
           conflicts_with_all = ["overview", "names", "export", "gear_options", "save_owned", "add", "remove"])]
     mechanics: Option<mechanics::Format>,

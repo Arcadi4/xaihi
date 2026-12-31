@@ -74,6 +74,8 @@ pub(super) struct Sheet<'a> {
     pub(super) steps: Vec<Step<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) period_frames: Option<u32>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    pub(super) combo_priority: &'a [String],
     pub(super) tip: Option<&'a str>,
 }
 
@@ -222,6 +224,7 @@ pub(super) fn write(
         steps,
         tip: options.tip.as_deref(),
         period_frames: None,
+        combo_priority: &[],
     };
     save(path, &sheet)?;
     println!("已导出 {}", path.display());
@@ -285,10 +288,16 @@ fn render(sheet: &Sheet) -> String {
             )
         })
         .collect();
-    let tip = sheet
+    let mut tip = sheet
         .tip
         .map(|t| format!("<aside><strong>临场应对</strong>{}</aside>", escape(t)))
         .unwrap_or_default();
+    if !sheet.combo_priority.is_empty() {
+        tip += &format!(
+            "<aside><strong>同帧连携优先级</strong>{}</aside>",
+            escape(&sheet.combo_priority.join(" → "))
+        );
+    }
     format!(
         include_str!("sheet.html"),
         css = include_str!("sheet.css"),

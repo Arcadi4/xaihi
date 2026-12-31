@@ -74,6 +74,7 @@ pub(super) struct Gear<'a> {
 pub(super) struct Program<'a> {
     pub team: Vec<String>,
     pub team_line: usize,
+    pub combo_priority: Vec<String>,
     pub expect: Vec<String>,
     pub expect_line: Option<usize>,
     pub expect_lines: std::collections::BTreeMap<String, usize>,
@@ -224,6 +225,7 @@ fn push<'a>(p: &mut Program<'a>, a: Action<'a>) -> Result<(), Diagnostic> {
 
 pub(super) fn parse(text: &str) -> Result<Program<'_>, Diagnostic> {
     let mut p = Program::default();
+    let mut priority_line = None;
     let rows: Vec<_> = text
         .lines()
         .enumerate()
@@ -258,6 +260,12 @@ pub(super) fn parse(text: &str) -> Result<Program<'_>, Diagnostic> {
                     ));
                 }
                 p.team_line = n;
+            }
+            "combo-priority" => {
+                if priority_line.replace(n).is_some() {
+                    return Err(error(n, "E_PRIORITY", "重复的 combo-priority"));
+                }
+                p.combo_priority = value.split_whitespace().map(str::to_owned).collect();
             }
             "period" | "rotation" => {
                 if p.period != 0 {
@@ -304,8 +312,19 @@ pub(super) fn parse(text: &str) -> Result<Program<'_>, Diagnostic> {
                 }
             }
             "optimize" => {
-                if value != "damage" || p.optimize.replace(value).is_some() {
-                    return Err(error(n, "E_OPTIMIZE", "只可声明一次 optimize damage"));
+                let mut goals = std::collections::BTreeSet::new();
+                if value.is_empty()
+                    || p.optimize.replace(value).is_some()
+                    || !value.split_whitespace().all(|k| {
+                        matches!(k, "damage" | "dps" | "period" | "combo_rate" | "skill_rate")
+                            && goals.insert(k)
+                    })
+                {
+                    return Err(error(
+                        n,
+                        "E_OPTIMIZE",
+                        "optimize 只写一行，按优先级列出不重复的 damage、dps、period、combo_rate 或 skill_rate",
+                    ));
                 }
             }
             "gear" if !value.is_empty() => {
@@ -352,6 +371,12 @@ pub(super) fn parse(text: &str) -> Result<Program<'_>, Diagnostic> {
     let end = text.lines().count() + 1;
     if p.team_line == 0 {
         return Err(error(end, "E_TEAM", "缺少 team"));
+    }
+    if let Some(n) = priority_line
+        && (p.combo_priority.len() != p.team.len()
+            || super::super::names(&p.combo_priority) != super::super::names(&p.team))
+    {
+        return Err(error(n, "E_PRIORITY", "按连携优先级列出全队四人，每人一次"));
     }
     if p.period == 0 {
         return Err(error(end, "E_PERIOD", "缺少 period"));

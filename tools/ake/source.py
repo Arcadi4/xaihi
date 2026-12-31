@@ -381,7 +381,7 @@ def refresh(source, profile):
     local = dict(version=source.version, rank=profile["rank"], operators=roster(
         inputs["CharGrowthTable"], inputs["I18nTextTable_CN"], inputs["SkillPatchTable"], profile["rank"],
         relation_rules(source.cache, source.version, profile["rank"])))
-    def cached_events(key):
+    def cached_timeline(key):
         asset = f"SkillData/{key}.json"
         if asset not in source.assets["files"]:
             return None
@@ -390,9 +390,9 @@ def refresh(source, profile):
             return None
         if raw.get("skillId") != key:
             raise ValueError(f"asset ID mismatch: {asset}")
-        return timeline(raw.get("actionGroupData", {}).get("timelineActions", []))[0]
+        return timeline(raw.get("actionGroupData", {}).get("timelineActions", []))
 
-    attach_timing(local["operators"], cached_events, source.revision)
+    attach_timing(local["operators"], cached_timeline, source.revision)
     local["gear"] = list(gear_catalog(inputs).values())
     encoded = json.dumps(local, ensure_ascii=False, indent=2).encode()
     source.commit()

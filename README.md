@@ -13,13 +13,14 @@
 | 按持有名单配队、查装备 | xaihi CLI 和本地图鉴 | 四人分工、技能来源、连携前提与缺口 |
 | 编写操作轴 | 同上 | 按键顺序、装备槽位和静态报错行 |
 | 比较配装、检查循环 | 另需 Bun 和可信的本地 Endaxis | 每轮是否开窗、实际起手、断轴位置和技力变化 |
+| [追查一次动作](#追查一次动作) | 同上 | 谁替换了状态、后续技能读到了什么、哪一轮生成了命中实体 |
 
 Skill 负责指导 Agent，CLI 执行查询和验收。便携版已包含两者，单独下载 Skill 时需要另备 CLI。普通查询离线运行。回放属于模拟，游戏内表现仍需实测。
 
 <a id="quick-start"></a>
 ## 下载便携版
 
-[打开 v0.2.1 下载页](https://github.com/Arcadi4/xaihi/releases/tag/v0.2.1)，选下表对应的文件，**完整解压到可写目录**。便携版内置数据工具和项目级 Codex Skill，无需安装 Rust、Python 或 Node.js。
+[打开 v0.3.0 下载页](https://github.com/Arcadi4/xaihi/releases/tag/v0.3.0)，选下表对应的文件，**完整解压到可写目录**。便携版内置数据工具和项目级 Codex Skill，无需安装 Rust、Python 或 Node.js。
 
 | 电脑 | 文件名结尾 | 在解压目录启动 |
 | --- | --- | --- |
@@ -54,7 +55,7 @@ claude plugin marketplace add Arcadi4/xaihi
 claude plugin install xaihi@xaihi
 ```
 
-**手动安装**可[下载 Skill 压缩包](https://github.com/Arcadi4/xaihi/releases/tag/skill-v0.1.1)，或复制 [skills/xaihi](skills/xaihi) 整个目录到客户端的技能目录。请保留 `SKILL.md`、同目录的指南和 `agents/`。重新打开会话后，在 Codex 中用 `$xaihi` 加上你的名单和需求。
+**手动安装**可[下载独立 Skill 0.3.0](https://github.com/Arcadi4/xaihi/releases/download/v0.3.0/xaihi-skill-v0.3.0.zip)，将解压后的 `xaihi/` 整个目录放到客户端的技能目录，也可直接复制 [skills/xaihi](skills/xaihi)。请保留 `SKILL.md`、同目录的指南和 `agents/`。重新打开会话后，在 Codex 中用 `$xaihi` 加上你的名单和需求。
 
 <a id="from-source"></a>
 ## 从源码构建并跑通一次配队
@@ -108,6 +109,19 @@ target/release/xaihi run fixtures/rotation/auto.axis \
 正式验收要求四人各五槽齐全。[自动配装示例](fixtures/rotation/auto.axis)锁定一件武器，其余用 `auto` 选取。回放按验收条件淘汰失败者，再比较通过者的木桩掉血。默认输出逐人配装和每条事件的匹配次数。加 `--json` 读取结构化摘要，用 `--lock` 保存通过的轴。自动候选使用图鉴，未核实玩家库存，默认最多 8 套。
 
 [轴语言与验收](docs/rotation-compiler.md)给出时间单位、命令、错误行、回放证据和同轴换装对照。标准版的 compile 只做本地检查。外部回放失败时，先查 `review.firstProblem.source.line`，再改相应的动作。
+
+## 追查一次动作
+
+```sh
+xaihi doctor --source "$ENDAXIS"
+xaihi run fixtures/rotation/frequency.axis --source "$ENDAXIS" --cycles 9 --hp 100000000 --trace 1:31
+```
+
+`doctor` 只检查本地文件。`--trace 1:31` 追查[常态轴](fixtures/rotation/frequency.axis)第一轮第 31 行的战技，能看到它消耗了谁施加的状态、每次命中的倍率与实际伤害。查连携条件时，指定预期触发连携的动作行。回放只在诊断事件与普通回放逐条一致时给出归因。
+
+[同帧连携轴](fixtures/rotation/priority.axis)通过 `combo-priority` 调整同一时点开窗的连携顺序，主控不变。用上面的回放参数换成这份轴并指定 `--trace 2:32`，可以看到第二轮的命中分别来自哪一轮生成的实体。详见[战斗因果分析](docs/combat-causality.md)。
+
+不加 `--trace` 看全队配装、逐人战技与连携频率、冷却占时和窗口去向。开窗记录可能随同一干员另一窗口的使用一起清除。追踪时简报聚焦指定动作，`--json` 仍给出完整摘要。需要保存明细时加 `--report 新文件.json`。需要对照时见[比较循环](skills/xaihi/rotation.md#比较循环)。
 
 ## 已有回放报告时如何复查
 

@@ -34,6 +34,27 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(data["events"][1]["start"], 24)
         self.assertEqual(data["otherActions"], {"UnknownAction": 1})
 
+    def test_state_operations_preserve_branch_gates_without_claiming_hits(self):
+        def seq(kind, **fields):
+            return span(0, kind, **fields)["_sequenceActionData"]
+        check = seq("CheckBuffStackNumAdvanced", buffSettings=dict(checkType="Tag"),
+                    limitSkillCastId=True, checkTarget=dict(targetSource="Context", targetGroupKey="enemy"))
+        yes = seq("CreateBuffAction", buffs=[dict(buffId="unused", readIdFromBlackboard=True, buffIdKey="slot")])
+        no = seq("FinishBuffAdvanced", finishAll=True)
+        row = span(17, "IfElseAction", conditionAction=check, succeedActions=yes, failActions=no)
+        row["_sequenceActionData"]["onlyExecuteWhenSourceIsGuard"] = True
+        result = describe(dict(actionGroupData=dict(timelineActions=[row])), "skill")
+        self.assertEqual(result["events"], [])
+        test, create, finish = result["stateOps"]
+        self.assertEqual(test["target"]["targetGroupKey"], "enemy")
+        self.assertTrue(test["limitSkillCastId"])
+        self.assertEqual(create["path"], [0, 0, "succeedActions", 0])
+        self.assertEqual(create["buffs"], [dict(buffIdKey="slot")])
+        self.assertIn("onlyExecuteWhenSourceIsGuard", finish["gates"])
+        self.assertEqual(finish["path"], [0, 0, "failActions", 0])
+        row["_sequenceActionData"]["actionData"][0]["isEnable"] = False
+        self.assertEqual(describe(dict(actionGroupData=dict(timelineActions=[row])), "skill")["stateOps"], [])
+
     def test_shared_assets_cycles_and_missing_links(self):
         result = audit(self.source, self.catalog, self.profile, requested=["skill/x"])
         self.assertEqual(result["skill/x"]["owners"], ["operator/a", "weapon/w"])
@@ -42,6 +63,22 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(result["summary"]["counts"]["skill"], {"inspected": 2})
         self.assertEqual([c.kwargs["cached_only"] for c in self.source.read.call_args_list],
                          [False, False, True])
+
+    def test_blackboard_keys_remain_distinct_from_stack_counts(self):
+        binding = dict(targetKey="count", inputValueKey="power", useDirectValue=False)
+        operand = dict(useBlackboardKey=True, blackboardKey="stored", value=0)
+        data = describe(dict(actionGroupData=dict(timelineActions=[
+            span(1, "CreateBuffAction", buffs=[dict(buffId="b", assignBlackboard=True, assignItems=[binding])]),
+            span(2, "GetTargetBuffBBAdvanced", desiredKey="count", blackboardKey="stored"),
+            span(3, "ModifyDynamicBlackboard", key="n", directValue=True, value=operand),
+            span(4, "SimpleCalcBBAction", key="scale", operation="Multiply", value2=operand),
+        ])), "skill")
+        write, read, copy, calc = data["stateOps"]
+        self.assertEqual(write["buffs"][0]["assignItems"], [binding])
+        self.assertEqual(read["desiredKey"], binding["targetKey"])
+        self.assertEqual(read["blackboardKey"], calc["value2"]["blackboardKey"])
+        self.assertEqual(copy["value"], operand)
+        self.assertEqual(calc["operation"], "Multiply")
 
     def test_missing_cache_not_counted_as_inspected(self):
         self.files["SkillData/y.json"] = None

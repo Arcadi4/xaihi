@@ -57,6 +57,7 @@ xaihi --bundle "$bundle" data evidence skill/技能ID
 - `type`、`ids` 和按相同顺序排列的 `stats` 保留各分支数值。`stats[].parameters` 保留上游标题、值与 conditionId。
 - `description` 为未替换的纯文本，`terms[].offset` 按该段 UTF-8 字节计。`bindings` 记录替换值。公共说明和 `modes[]` 各自保留可识别的 `trigger` 和按原文分行的 `effects`，其中 `choices` 是明确列出的随机选项。缺少触发字段不能推断为无条件。
 - `facts[]` 保留公共说明和分型各自的触发事件、前提、效果候选及来源。默认只解析能匹配完整触发句的规则。已有并且校验通过的技能资产还会提供 `timing.byId` 中的顶层动作帧与条件。普通查询全程离线。
+- `timing.stateOpsById` 分技能 ID 保留启用的状态检查、读写、结束和黑板运算。路径从时间段下标、动作下标开始，后接条件或分支名及内层下标，均从 0 开始。`gates` 保留主控和守卫限制。任一分支都只是静态可能性。完整 XAIP 的 `data evidence skill/技能ID` 可查 `stateOps`，含已缓存的普攻。见[与回放对读的方法](../combat-causality.md)。
 - `gaps` 只列已识别的缺口。旧索引可用 `data refresh --offline` 从原表重建。
 
 ## 怎样读输出

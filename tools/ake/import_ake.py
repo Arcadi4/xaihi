@@ -80,7 +80,7 @@ def main():
         raise ValueError("invalid pack id")
     catalog["mechanics"] = audit(source, catalog, report["profile"], fetch_all=args.all_assets,
                                     requested=args.asset)
-    attach_timing(operators, lambda key: catalog["mechanics"]["skill/" + key].get("events"),
+    attach_timing(operators, lambda key: catalog["mechanics"]["skill/" + key],
                   source.revision)
     report["coverage"] = catalog["mechanics"]["summary"]
     data = encode(pack) if pack is not None else None
