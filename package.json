@@ -1,0 +1,18 @@
+{
+  "name": "xaihi",
+  "version": "0.4.1",
+  "private": true,
+  "description": "终末地干员名单、配队与时间轴预览 · Arknights: Endfield CLI and Agent Skill",
+  "license": "MIT",
+  "repository": "github:Arcadi4/xaihi",
+  "bin": {
+    "xaihi": "bin/xaihi.mjs"
+  },
+  "files": [
+    "bin/xaihi.mjs",
+    "skills/xaihi"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

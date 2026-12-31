@@ -4,7 +4,7 @@
 
 *An Agent Skill and local CLI for Arknights: Endfield. Build a team from your roster, compare loadouts and trace a failed combo to the exact input.*
 
-[下载便携版](#quick-start) · [单独安装 Skill](#install-skill) · [从源码构建](#from-source) · [轴语法](docs/rotation-compiler.md) · [回放环境](tools/endaxis/README.md) · [数据来源](docs/data/akedata.md)
+[用 npx 启动](#npx) · [下载便携版](#quick-start) · [单独安装 Skill](#install-skill) · [从源码构建](#from-source) · [轴语法](docs/rotation-compiler.md) · [回放环境](tools/endaxis/README.md) · [数据来源](docs/data/akedata.md)
 
 > 我有米米诺、黎风、管理员和余烬。想少切人，米米诺固定用明日之星。帮我排一轮，说明两次连携分别等什么条件。
 
@@ -17,6 +17,25 @@
 | [追查一次动作](#追查一次动作) | 同上 | 谁替换了状态、后续技能读到了什么、哪一轮生成了命中实体 |
 
 Skill 负责指导 Agent，CLI 执行查询和验收。便携版和新版分平台 Skill 包均包含两者。普通查询离线运行。回放属于模拟，游戏内表现仍需实测。
+
+<a id="npx"></a>
+## 从 GitHub 直接启动
+
+已安装 Node.js 20+、Git、curl 和 tar 的用户，可以在终端直接打开 TUI。首次运行会下载并校验本机 CLI，按 `i` 再下载约 57 MiB 的公共图鉴。直接启动不会安装 Skill 或修改 PATH。
+
+```sh
+npx --allow-git=root github:Arcadi4/xaihi
+```
+
+**想同时安装 Skill 和终端命令**，执行下面这一条即可。无需先运行上面的命令。
+
+```sh
+npx --allow-git=root github:Arcadi4/xaihi install
+```
+
+安装器会验证 CLI，把随包的 Skill 放在 `~/.agents/skills/xaihi`，并注册用户命令。按提示重开终端，输入 `xaihi`。重新打开 Codex 会话即可使用 `$xaihi`。已有的同名命令和内容不同的 Skill 会保留。注册时可能更新用户 PATH 或当前 shell 配置，详见[安装说明](#install-skill)。
+
+以上命令直接从 GitHub 获取项目。npm 12 默认限制 Git 来源，`--allow-git=root` 只对本次命令生效。允许 Git 来源的旧版 npm 可以省略该选项。项目暂未发布到 npm，请保留 `github:Arcadi4/xaihi` 全名。只用 Agent 可选[标准 Skill 安装](#install-skill)。
 
 <a id="quick-start"></a>
 ## 下载便携版

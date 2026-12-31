@@ -47,3 +47,59 @@ test('registration preserves existing commands and profile', { skip: process.pla
   assert.equal(readFileSync(file, 'utf8'), 'existing');
   assert.ok(!existsSync(rc));
 });
+
+function githubEntry(t) {
+  const home = mkdtempSync(join(tmpdir(), 'xaihi npx '));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const dir = join(home, 'temporary/node_modules/.bin');
+  const bin = join(home, '.local/bin');
+  const skill = join(home, '.agents/skills/xaihi');
+  const rc = join(home, '.bashrc');
+  const entry = new URL('../../bin/xaihi.mjs', import.meta.url);
+  const tools = join(home, 'tools');
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(tools);
+  symlinkSync(entry, join(dir, 'xaihi'));
+  symlinkSync(process.execPath, join(tools, 'node'));
+  const env = { HOME: home, PATH: dir + ':' + tools, SHELL: '/bin/bash' };
+  const run = (...args) => spawnSync('xaihi', args, { env, cwd: home, encoding: 'utf8' });
+  function cacheCli() {
+    const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url)));
+    const cpu = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+    const os = process.platform === 'darwin' ? 'macos' : 'linux';
+    const cache = join(home, '.cache/xaihi/cli', 'xaihi-' + pkg.version + '-' + os + '-' + cpu);
+    mkdirSync(cache, { recursive: true });
+    writeFileSync(join(cache, 'xaihi'), '#!/bin/sh\necho "test-cli $*"\n', { mode: 0o755 });
+  }
+  return { home, skill, dir, tools, rc, bin, run, cacheCli };
+}
+
+test('GitHub runner forwards CLI args and only installs on request', { skip: process.platform === 'win32' }, t => {
+  const { home, skill, dir, tools, rc, bin, run, cacheCli } = githubEntry(t);
+  assert.equal(run('install', '--help').status, 0);
+  assert.equal(run('install', '--unknown').status, 2);
+  assert.equal(run('install').status, 1); // No curl or cache.
+  cacheCli();
+  assert.equal(run('data', 'roster', '--names').stdout.trim(), 'test-cli data roster --names');
+  assert.ok(!existsSync(rc) && !existsSync(skill));
+  for (let i = 0; i < 2; ++i) assert.equal(run('install').status, 0);
+  assert.ok(existsSync(join(skill, 'SKILL.md')));
+  assert.ok(!existsSync(join(home, '.cache/xaihi/ake')));
+  assert.equal(readFileSync(rc, 'utf8').split('# xaihi').length, 2);
+  rmSync(dir, { recursive: true });
+  const result = spawnSync(join(bin, 'xaihi'), ['--version'], {
+    env: { HOME: home, PATH: tools }, encoding: 'utf8',
+  });
+  assert.equal(result.stdout.trim(), 'test-cli --version');
+});
+
+test('GitHub installer leaves a custom Skill untouched', { skip: process.platform === 'win32' }, t => {
+  const { skill, run, rc, cacheCli } = githubEntry(t);
+  cacheCli();
+  mkdirSync(skill, { recursive: true });
+  const guide = join(skill, 'SKILL.md');
+  writeFileSync(guide, 'custom');
+  assert.equal(run('install').status, 1);
+  assert.equal(readFileSync(guide, 'utf8'), 'custom');
+  assert.ok(!existsSync(rc));
+});
