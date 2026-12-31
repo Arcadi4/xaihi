@@ -105,3 +105,111 @@ export function locate(report, plan, tracks, observations) {
     if (next) problem.nextObservedOpen = next.opened;
   }
 }
+
+// The kernel identifies an interval by cast, skill and local start frame.
+// Only a unique, direct AllowNextSkill action proves what the interval permits.
+// A nested branch or another sequence at the same offset is ambiguous.
+function timelineDefinitions(tracks, db) {
+  const labels = new Map([['basicAttack', '普攻'], ['battleSkill', '战技'], ['comboSkill', '连携'],
+    ['ultimate', '终结'], ['finisher', '处决'], ['plungingAttack', '下落攻击']]);
+  const definitions = new Map(), stages = new Map();
+  for (const track of tracks) {
+    const op = db.getOperator(track.operator.operatorSlug);
+    const skills = op.skills;
+    // A manually placed input may have no segment, or start a different skill.
+    // Only label a stage when all routes containing that skill agree on it.
+    const chain = new Map();
+    for (const route of [op.playerActionRoutes?.basicAttack, ...(op.playerActionModes ?? [])]) {
+      for (const [i, key] of (route?.normalAttackSkillKeys ?? []).entries())
+        chain.set(key, chain.has(key) && chain.get(key) !== i + 1 ? undefined : i + 1);
+    }
+    stages.set(track.id, chain);
+    const names = new Map(skills.map(s => [s.key, labels.get(s.skillType)]));
+    for (const skill of skills) {
+      const sequences = skill.scheduledSequences ?? [];
+      for (const seq of sequences) {
+        const action = skill.actionGraph?.main?.nodes?.[seq.sequence?.$sequence]?.action;
+        if (action?.kind !== 'reachSkillOperableBoundary' ||
+            sequences.some(other => other !== seq && other.startFrame === seq.startFrame)) continue;
+        const actions = [...new Set(action.parameters.skillIds.map(id => names.get(id)).filter(Boolean))];
+        if (actions.length) definitions.set(JSON.stringify([track.id, skill.key, seq.startFrame]), actions);
+      }
+    }
+  }
+  return { definitions, stages };
+}
+
+// Preserve receipt timestamps separately from the planned input and the equipment-only
+// damage subset. A cast can have no damage or hit in a later cycle.
+export function castTimeline(events, plan, tracks, db) {
+  const { definitions, stages } = timelineDefinitions(tracks, db);
+  const byId = new Map(), pending = new Map();
+  for (const { frame, event, data, sourceId, damageTags } of events) {
+    const id = data?.castId;
+    if (!id) continue;
+    if (event === 'TimelineActionStarted' || event === 'TimelineActionEnded') {
+      const cast = byId.get(id);
+      if (!cast || cast.track !== sourceId || cast.skill !== data.skillId) continue;
+      const actions = definitions.get(JSON.stringify([sourceId, data.skillId, data.startFrame]));
+      if (!actions) continue;
+      const key = JSON.stringify([id, data.skillId, data.startFrame]);
+      if (event === 'TimelineActionStarted') {
+        pending.set(key, pending.has(key) ? null : frame);
+      } else {
+        const opened = pending.get(key);
+        pending.delete(key);
+        // Inputs are processed before skill updates. A window opened on frame f
+        // first affects f+1, and remains active for the closing frame's input.
+        if (Number.isInteger(opened) && opened < frame)
+          cast.followups.push({ first: opened + 1, last: frame, actions });
+      }
+      continue;
+    }
+    if (event === 'SkillEnded' || event === 'SkillInterrupted') {
+      const cast = byId.get(id);
+      if (cast && sourceId && data.skillId && cast.track === sourceId &&
+          cast.skill === data.skillId && frame >= cast.start && cast.end == null) {
+        cast.end = frame;
+        if (event === 'SkillInterrupted') cast.interrupted = true;
+      }
+      continue;
+    }
+    if (event === 'SkillOperableBoundaryReached') {
+      const cast = byId.get(id);
+      if (cast && cast.track === sourceId && frame >= cast.start) cast.boundary = frame;
+      continue;
+    }
+    if (!['SkillInputProcessed', 'SkillStarted', 'DamageApplied'].includes(event)) continue;
+    let cast = byId.get(id);
+    if (!cast) {
+      const source = sourceFor(id, plan);
+      if (!source) continue;
+      cast = { id, ...source, hits: [], followups: [] };
+      byId.set(id, cast);
+    }
+    if (event === 'SkillInputProcessed') {
+      cast.input = frame;
+      cast.accepted = data.accepted;
+    } else if (event === 'SkillStarted') {
+      cast.start = frame;
+      cast.skill = data.skillId;
+      cast.track = sourceId;
+      if (cast.action === '普攻') {
+        const stage = stages.get(sourceId)?.get(data.skillId);
+        if (stage) cast.basicStage = stage;
+      }
+    } else {
+      cast.hits.push(frame);
+      // The final basic hit is tagged on damage, not on the key press.
+      // powerAttack can belong to a finisher. A segment index is not a hit tag.
+      if (cast.action === '普攻' && data.skillType === 'basicAttack' &&
+          damageTags?.includes('normalAttackLastCombo'))
+        (cast.heavyHits ??= []).push(frame);
+    }
+  }
+  return {
+    actors: tracks.map((t, i) => ({ track: t.id, name: plan.sheet.members[i].name,
+      potential: t.operator.potential })),
+    casts: [...byId.values()],
+  };
+}

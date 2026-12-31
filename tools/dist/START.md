@@ -8,6 +8,12 @@
 
 只在信任这个发行包时运行其中的程序。系统拦截未签名程序时也可以选择[从源码构建](https://github.com/Arcadi4/xaihi#quick-start)。其他客户端的安装方式见 [Skill 说明](https://github.com/Arcadi4/xaihi#install-skill)。
 
+## 自己录入名单
+
+初始化后，在解压目录的终端运行 `./xaihi`，Windows PowerShell 用 `.\xaihi.exe`。按空格切换持有，按 `p` 设置潜能，按 `s` 保存。Agent 可用 `xaihi data roster --owned` 查询同一份名单。
+
+终端界面还是半成品。按 `2` 查看配队，按 `3` 查看排轴。请把方案或回放报告放在当前目录或 `.xaihi/exports/` 中。配队和排轴目前只供预览，编排仍交给 Agent。
+
 ## 可以自己验证
 
 在解压目录执行。Windows PowerShell 可将 `./xaihi` 换成 `.\xaihi.exe`。

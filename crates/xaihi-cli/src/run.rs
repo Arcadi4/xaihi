@@ -53,14 +53,14 @@ pub(crate) struct Options {
     json: bool,
 }
 
-fn backend(source: Option<&Path>) -> Option<PathBuf> {
+pub(crate) fn backend(source: Option<&Path>) -> Option<PathBuf> {
     source
         .map(Path::to_owned)
         .or_else(|| env::var_os("XAIHI_ENDAXIS").map(PathBuf::from))
         .filter(|p| !p.as_os_str().is_empty())
 }
 
-fn adapter(exe: &Path) -> Option<PathBuf> {
+pub(crate) fn adapter(exe: &Path) -> Option<PathBuf> {
     [
         exe.parent().unwrap(),
         Path::new(env!("CARGO_MANIFEST_DIR"))

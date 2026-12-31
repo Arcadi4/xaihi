@@ -50,7 +50,7 @@ fn build<'a>(
                 inventory::unknown(&BTreeSet::from([name.as_str()]), &known),
             ));
         }
-        if held.as_ref().is_some_and(|set| !set.contains(name)) {
+        if held.as_ref().is_some_and(|set| !set.contains_key(name)) {
             return Err(error(line, "E_OWNED", format!("未持有 {name}")));
         }
         for c in roster.cards.iter().filter(|c| c.name == *name) {
@@ -70,7 +70,7 @@ fn build<'a>(
             }
         }
     }
-    let members = sheet::members(&program.team, &groups, &mut kits)
+    let members = sheet::members(&program.team, &groups, &mut kits, held.as_ref())
         .map_err(|e| error(line, "E_TEAM", e.message))?;
     let steps = schedule::expand(program, &members, &groups, warnings)?;
     Ok(sheet::Sheet {
@@ -303,4 +303,12 @@ pub(crate) fn run(opts: &Options, bundle: Option<&Path>) -> Result<(), Failure> 
     }
     println!("{result}");
     Ok(())
+}
+
+/// Build the same static sheet as compile, without exporting or simulating it.
+pub(super) fn preview(text: &str, roster: &Roster) -> Result<Value, String> {
+    let locate = |d: Diagnostic| format!("第 {} 行 · {}", d.line, d.message);
+    let program = parse(text).map_err(locate)?;
+    let plan = build(&program, roster, false, &mut Vec::new()).map_err(locate)?;
+    Ok(json!(plan))
 }

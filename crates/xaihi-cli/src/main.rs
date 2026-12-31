@@ -6,15 +6,19 @@ mod roster;
 mod run;
 mod user_dirs;
 
-use clap::{Parser, Subcommand};
-use std::{path::PathBuf, process::ExitCode};
+use clap::{CommandFactory, Parser, Subcommand};
+use std::{
+    io::{self, IsTerminal},
+    path::PathBuf,
+    process::ExitCode,
+};
 use xaihi_pack::xaip::XaipPackSource;
 
 #[derive(Parser)]
 #[command(
     name = "xaihi",
     version,
-    about = "Offline battle research, team planning and rotation experiments for agents"
+    about = "Offline team planning and rotation analysis. Run without arguments for the TUI."
 )]
 struct Cli {
     #[cfg(feature = "lab")]
@@ -33,11 +37,17 @@ struct Cli {
     pack: Option<String>,
 
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand)]
 enum Command {
+    /// Browse operators, team sheets and rotations interactively
+    Tui {
+        /// Trusted Endaxis checkout for exporting plans (or XAIHI_ENDAXIS)
+        #[arg(long)]
+        source: Option<PathBuf>,
+    },
     /// Prepare the user-wide catalog once. Reuse an existing index without networking
     Init {
         /// Rebuild a missing index only from cached tables
@@ -127,9 +137,20 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Cli) -> Result<ExitCode, Failure> {
-    match &cli.command {
+    if cli.command.is_none() && !(io::stdin().is_terminal() && io::stdout().is_terminal()) {
+        Cli::command()
+            .print_help()
+            .map_err(|e| Failure::input(e.to_string()))?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    match cli
+        .command
+        .as_ref()
+        .unwrap_or(&Command::Tui { source: None })
+    {
         Command::Init { offline } => refresh::init(*offline, cli.bundle.as_deref()),
         Command::Doctor { source } => run::doctor(source.as_deref(), cli.bundle.as_deref()),
+        Command::Tui { source } => roster::tui::run(cli.bundle.as_deref(), source.as_deref()),
         Command::Guide => {
             print!("{}", include_str!("../../../skills/xaihi/rotation.md"));
             Ok(())

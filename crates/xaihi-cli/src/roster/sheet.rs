@@ -36,6 +36,8 @@ pub(super) struct Member<'a> {
     pub(super) slot: usize,
     pub(super) name: &'a str,
     pub(super) stars: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) potential: Option<u8>,
     pub(super) element: &'a str,
     pub(super) source_ids: Vec<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -152,6 +154,7 @@ pub(super) fn members<'a>(
     include: &[String],
     groups: &Groups<'a>,
     kits: &mut std::collections::HashMap<String, loadout::Kit<'a>>,
+    owned: Option<&super::inventory::Profile>,
 ) -> Result<Vec<Member<'a>>, Failure> {
     let mut members = Vec::new();
     for (index, name) in include.iter().enumerate() {
@@ -169,6 +172,7 @@ pub(super) fn members<'a>(
             slot: index + 1,
             name: &first.name,
             stars: first.stars,
+            potential: owned.and_then(|p| p.get(name.trim()).copied().flatten()),
             element: &first.element,
             loadout: kits.remove(name.trim()),
             source_ids: cards.iter().map(|c| c.id.as_str()).collect(),
@@ -183,6 +187,7 @@ pub(super) fn write(
     include: &[String],
     groups: &Groups,
     roster: &Roster,
+    owned: Option<&super::inventory::Profile>,
 ) -> Result<(), Failure> {
     if groups.len() != 4 || include.len() != 4 || options.step.is_empty() {
         return Err(Failure::input(
@@ -193,7 +198,7 @@ pub(super) fn write(
     for spec in &options.loadout {
         loadout::resolve(&mut kits, spec, &roster.gear, groups)?;
     }
-    let members = members(include, groups, &mut kits)?;
+    let members = members(include, groups, &mut kits, owned)?;
     let steps: Vec<_> = options
         .step
         .iter()

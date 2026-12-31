@@ -390,7 +390,10 @@ def refresh(source, profile):
             return None
         if raw.get("skillId") != key:
             raise ValueError(f"asset ID mismatch: {asset}")
-        return timeline(raw.get("actionGroupData", {}).get("timelineActions", []))
+        result = timeline(raw.get("actionGroupData", {}).get("timelineActions", []))
+        if "durationFrame" in raw:
+            result["durationFrame"] = raw["durationFrame"]
+        return result
 
     attach_timing(local["operators"], cached_timeline, source.revision)
     local["gear"] = list(gear_catalog(inputs).values())

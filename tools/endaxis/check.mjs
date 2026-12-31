@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { convert, loadEndaxis } from './export.mjs';
 import { dataRevision } from './revision.mjs';
 import { better, periods, efficiency } from './efficiency.mjs';
-import { observe } from './observations.mjs';
+import { observe, castTimeline } from './observations.mjs';
 import { comboCalls, traceIndex } from './trace.mjs';
 import { lineage } from './lineage.mjs';
 import { spHistory } from './loop.mjs';
@@ -125,6 +125,62 @@ const sheet = {
 };
 sheet.members[0].loadout = [{ id: 'wpn_pistol_0013' }, null, null, null, null];
 const { text, skipped } = convert(sheet, api);
+const configured = structuredClone(sheet);
+configured.members[0].potential = 0;
+assert.equal(JSON.parse(convert(configured, api).text).scenarios[0].tracks[0].operator.potential, 0);
+configured.members[0].potential = 6;
+assert.throws(() => convert(configured, api), /潜能/);
+const { casts: recorded } = castTimeline([
+  { event: 'SkillInputProcessed', frame: 3, data: { castId: 'r1-step-1', accepted: false } },
+  { event: 'SkillStarted', frame: 4, data: { castId: 'r1-step-2' } },
+  { event: 'DamageApplied', frame: 10, data: { castId: 'r1-step-2' } },
+  { event: 'DamageApplied', frame: 11, data: { castId: 'r1-step-2' } },
+], { sheet, steps: [{ frame: 2 }, { frame: 3 }] }, []);
+assert.equal(recorded[0].input, 3);
+assert.equal(recorded[0].accepted, false);
+assert.equal(recorded[0].start, undefined);
+assert.equal(recorded[1].input, undefined);
+assert.deepEqual(recorded[1].hits, [10, 11]);
+const basicHit = (frame, damageTags, skillType = 'basicAttack') => ({
+  event: 'DamageApplied', frame, damageTags, data: { castId: 'r1-step-1', skillType },
+});
+const basic = (events) => castTimeline(events,
+  { steps: [{ frame: 0, segment: 5, action: '普攻' }] }, []).casts[0];
+assert.equal(basic([basicHit(1, ['normalAttack']), basicHit(2, ['powerAttack'], 'finisher')]).heavyHits, undefined);
+const mixed = basic([basicHit(3, ['normalAttack']), basicHit(4, ['normalAttack', 'normalAttackLastCombo'])]);
+assert.deepEqual(mixed.hits, [3, 4]);
+assert.deepEqual(mixed.heavyHits, [4]);
+const stage = skillId => castTimeline([
+  { event: 'SkillStarted', sourceId: 'a', frame: 4, data: { castId: 'r1-step-1', skillId } },
+], { sheet, steps: [{ frame: 4, action: '普攻' }] }, [{ id: 'a', operator: {} }],
+{ getOperator: () => ({ skills: [], playerActionRoutes: { basicAttack: { normalAttackSkillKeys: ['a1','a2'] } },
+  playerActionModes: [{ normalAttackSkillKeys: ['a2', 'b2'] }] }) }).casts[0].basicStage;
+assert.equal(stage('a1'), 1);
+assert.equal(stage('b2'), 2);
+assert.equal(stage('a2'), undefined);
+assert.equal(stage('unknown'), undefined);
+// A close with the same local offset is usable only for the matching cast,
+// track and skill. Do not invent an end from the static sequence length.
+const local = { key: 's', skillType: 'battleSkill',
+  actionGraph: { main: { nodes: { route: { action: { kind: 'reachSkillOperableBoundary',
+    parameters: { skillIds: ['attack'] } } } } } },
+  scheduledSequences: [3, 5, 5, 8].map(startFrame => ({ startFrame, sequence: { $sequence: 'route' } })) };
+const entry = (event, frame, startFrame, sourceId = 'a') => ({ event, frame, sourceId,
+  data: { castId: 'r1-step-1', skillId: 's', startFrame } });
+const windows = castTimeline([
+  entry('SkillStarted', 0),
+  entry('TimelineActionStarted', 6, 3), entry('SkillOperableBoundaryReached', 6),
+  entry('TimelineActionEnded', 8, 3, 'other'), entry('TimelineActionEnded', 12, 3),
+  entry('TimelineActionStarted', 13, 5), entry('TimelineActionEnded', 16, 5),
+  entry('TimelineActionStarted', 19, 8),
+  entry('SkillEnded', 20, 0, 'other'),
+  entry('SkillInterrupted', 21), entry('SkillEnded', 22),
+], { sheet, steps: [{ frame: 0 }] }, [{ id: 'a', operator: {} }],
+{ getOperator: () => ({ skills: [local, { key: 'attack', skillType: 'basicAttack' }] }) });
+assert.equal(windows.casts[0].end, 21);
+assert.equal(windows.casts[0].interrupted, true);
+assert.equal(windows.casts[0].boundary, 6);
+assert.deepEqual(windows.casts[0].followups, [{ first: 7, last: 12, actions: ['普攻'] }]);
 assert.throws(() => convert({ ...sheet, combo_priority: ['x', 'x', 'y', 'z'] }, api), /连携优先级/);
 const longAxis = structuredClone(sheet);
 longAxis.period_frames = 4500;

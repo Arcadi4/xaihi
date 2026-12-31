@@ -6,7 +6,7 @@ import { convert } from './export.mjs';
 import { better, periods, efficiency } from './efficiency.mjs';
 import { backend, rehearse, MAX_PROBES } from './loop.mjs';
 import { resolve as schedule, verifyEvents, offsets, Unschedulable } from './schedule.mjs';
-import { observe, locate } from './observations.mjs';
+import { observe, locate, castTimeline } from './observations.mjs';
 import { equipment, loadouts, validateGear } from './loadouts.mjs';
 import { eventSummary, human, lockAxis } from './output.mjs';
 import { diagnose } from './trace.mjs';
@@ -76,7 +76,7 @@ export async function run(file, opts) {
       }
       let result;
       try {
-        result = trial(candidate, api, hp, path, choice, cycles, cli, opts.trace !== undefined);
+        result = trial(candidate, api, hp, path, choice, cycles, cli, opts.trace !== undefined, !!opts.report);
       } catch (error) {
         if (!(error instanceof Unschedulable)) throw error;
         attempts.push({ ...id, ok: false, error: error.message });
@@ -116,13 +116,25 @@ export async function run(file, opts) {
       hits: hits.map(({ appliedDamageModifiers, ...hit }) => hit) };
   }
   if (opts.lock && summary.ok) writeFileSync(opts.lock, lockAxis(report, sheet), { flag: 'wx' });
-  if (opts.report) writeFileSync(opts.report, JSON.stringify(report, null, 2), { flag: 'wx' });
-  if (opts.sheet) writeFileSync(opts.sheet, JSON.stringify(sheet, null, 2), { flag: 'wx' });
+  if (opts.report) {
+    // Keep the exact document opened for the selected continuous simulation.
+    // --project remains the single-cycle input used by loop.mjs.
+    report.axis.endaxisProject = selected.output;
+    writeFileSync(opts.report, JSON.stringify(report, null, 2), { flag: 'wx' });
+  }
+  if (opts.sheet) {
+    // Retain the actual defaults used by this run separately from requested potentials.
+    const members = sheet.members.map((m, i) => {
+      const { operator, weapon } = report.axis.builds[i];
+      return { ...m, simulated_potential: operator.potential, weapon_potential: weapon?.potential };
+    });
+    writeFileSync(opts.sheet, JSON.stringify({ ...sheet, members }, null, 2), { flag: 'wx' });
+  }
   if (opts.project) writeFileSync(opts.project, text, { flag: 'wx' });
   return summary;
 }
 
-function trial(plan, api, hp, file, choice, cycles, cli, trace) {
+function trial(plan, api, hp, file, choice, cycles, cli, trace, keepTimeline) {
   const { bindings, adjustments } = schedule(plan, api, hp, file, choice);
   const { text, skipped } = convert(plan.sheet, api, { hp });
   const tracks = JSON.parse(text).scenarios[0].tracks;
@@ -131,11 +143,12 @@ function trial(plan, api, hp, file, choice, cycles, cli, trace) {
     const step = plan.sheet.steps[Number(cast.id.slice(5)) - 1];
     if (step.segment && !step.skill_id) step.skill_id = cast.source.skillKey;
   }
-  let observations, checks, receipts;
+  let observations, checks, receipts, timeline;
   const { report, hpLoss, verified, output } = rehearse(text, api, {
     period: plan.period, cycles,
     onEvents: events => {
       if (trace) receipts = events;
+      if (keepTimeline) timeline = castTimeline(events, plan, tracks, api.db);
       observations = observe(events, plan);
       checks = verifyEvents(events, bindings, plan.period, cycles);
     },
@@ -147,7 +160,7 @@ function trial(plan, api, hp, file, choice, cycles, cli, trace) {
   const skippedLines = skipped.map(n => plan.steps[n - 1].line);
   locate(report, plan, tracks, observations);
   const stats = efficiency(report, tracks, plan.sheet.members, verified, observations);
-  report.axis = { rank: plan.rank, comboPriority: plan.sheet.combo_priority,
+  report.axis = { timeline, rank: plan.rank, comboPriority: plan.sheet.combo_priority,
     efficiency: stats, verified, observations, bindings, adjustments, checks, version: plan.version, fingerprint: fingerprint([plan.sheet, plan.expect, ...bindings]),
     skippedLines, expect: plan.expect, steps: plan.steps, builds: tracks.map(
       ({ operator, weapon, gears, initialState }) => ({ operator, weapon, gears, initialState })) };

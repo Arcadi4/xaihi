@@ -5,6 +5,7 @@ mod links;
 pub(crate) mod loadout;
 mod mechanics;
 mod sheet;
+pub(crate) mod tui;
 
 use crate::Failure;
 use std::{
@@ -153,7 +154,7 @@ pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failur
             || include.contains(name)
             || include.contains(card.id.as_str());
         if selected
-            && owned.as_ref().is_none_or(|set| set.contains(name))
+            && owned.as_ref().is_none_or(|set| set.contains_key(name))
             && !exclude.contains(name)
         {
             groups
@@ -200,7 +201,14 @@ pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failur
         return loadout::list(&roster.gear, &order, &groups, filter);
     }
     if let Some(path) = &options.sheet.export {
-        return sheet::write(path, &options.sheet, &options.include, &groups, &roster);
+        return sheet::write(
+            path,
+            &options.sheet,
+            &options.include,
+            &groups,
+            &roster,
+            owned.as_ref(),
+        );
     }
     if options.names || options.inventory.editing() {
         println!("名单（{}） {}", order.len(), order.join("、"));
@@ -223,6 +231,21 @@ pub(super) fn run(options: &Options, bundle: Option<&Path>) -> Result<(), Failur
             roster.rank
         ),
     ];
+    if let Some(profile) = &owned {
+        let levels = order
+            .iter()
+            .filter_map(|&name| {
+                profile
+                    .get(name)
+                    .copied()
+                    .flatten()
+                    .map(|p| format!("{name} P{p}"))
+            })
+            .collect::<Vec<_>>();
+        if !levels.is_empty() {
+            lines.push(format!("已设置潜能   {}", levels.join("、")));
+        }
+    }
     if options.overview {
         lines.push(
             "战技与终结仅列部分字面关键词，不代表可用。选定后用 --include 名单 核对技能。".into(),

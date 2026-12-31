@@ -14,7 +14,7 @@ target/release/xaihi compile "$axis" --emit plan.json
 target/release/xaihi compile "$axis" --emit plan.html
 ```
 
-`compile -` 从标准输入读取。用 `--owned` 额外检查本地干员名单。可用 `--cache 目录` 指定其他缓存。写文件只新建，已有文件会报错。用 `--emit -` 把配队单放进编译结果的 sheet 字段。JSON 和 HTML 都是静态计划。旧实验版的 `.xai` 保持原有语法和后端。
+`compile -` 从标准输入读取。用 `--owned` 检查本地干员名单并将已设置的潜能写入配队 JSON。可用 `--cache 目录` 指定其他缓存。写文件只新建，已有文件会报错。用 `--emit -` 把配队单放进编译结果的 sheet 字段。JSON 和 HTML 都是静态计划。旧实验版的 `.xai` 保持原有语法和后端。
 
 <a id="attack-data"></a>
 ## 给普攻连段补充时间轴
@@ -53,7 +53,7 @@ optimize damage
 
 - `compile` 允许未完成的草稿。`equipment` 给出已填、总计、待选槽位数和是否完整。`unassigned` 列出未声明配装的干员。`gear[].empty` 是空槽，`build.missing` 表示缺少装备词条证据。待选装备和待求解事件可用 `--emit -` 查看，不能直接导出文件。
 - `run` 要求四人各有一把武器、一件护甲、一件护手、两件配件。未写 `auto` 的空槽会报 `E_GEAR`。指定的装备按槽锁定，后端返回的 20 个 ID 须与选中方案相同。复审轴报告时检查实际构筑，缺件会出现 `incomplete equipment`。独立 loop 报告没有配装证据时标为 unknown，仍可复审历史动作，不能证明满装。
-- 自动候选取本地图鉴与后端的交集，筛选武器类型、部位和默认养成可穿戴等级。候选优先考虑武器稀有度、装备等级、主副属性、已有套装与干员元素，并分别改变武器、单人或整队的搭配。排序只用于选取有限样本。默认允许多人使用同款装备，不核实账号库存、精锻和潜能。`--owned` 只约束干员。库存有限时请逐人手选。
+- 自动候选取本地图鉴与后端的交集，筛选武器类型、部位和默认养成可穿戴等级。候选优先考虑武器稀有度、装备等级、主副属性、已有套装与干员元素，并分别改变武器、单人或整队的搭配。排序只用于选取有限样本。默认允许多人使用同款装备，不核实账号库存和精锻。`--owned` 会应用名单中明确设置的潜能，未设沿用 Endaxis 默认值。锁定的轴文件不含名单，复跑时使用同一名单与选项。库存有限时请逐人手选。
 - 用一行 `optimize combo_rate skill_rate dps` 从左到右比较通过者。可用目标为连携/分钟、战技/分钟、秒伤、总掉血 `damage` 和周期帧数 `period`，仅周期取小。不同周期建议比较秒伤。相同得分保留首个候选。
 - `--periods 840..960:30` 枚举起点加步长、不超过上限的周期，`--compare b.axis` 可重复指定同条件的其他动作方案。两者任一启用且没有显式目标时默认 `period dps`。所有候选共用 128 次预算。每个方案独立解析并连续回放，`--lock` 固定胜出周期。参见[指标口径](../skills/xaihi/rotation.md#比较循环)。
 - 单轴固定周期时，只要有待补槽就默认启用 `optimize damage`。手选满装也可显式启用。先要求动作、事件和 `expect` 全部通过，再按同场景整场木桩掉血最大值选择，同分保留先试的组合。无目标且手选满装时仍取首个通过者。每次换装都重求事件、复跑指定轮数。更换条件后需复测。
@@ -181,7 +181,7 @@ target/release/xaihi run fixtures/rotation/mimino.axis \
 - 退出 0 表示验收通过，2 表示战斗失败或未达 expect 条件，1 表示编译、后端或文件错误。前两种情况默认输出简报，指定 `--json` 时均输出 `xaihi.run.v1`。可加 `--owned`、`--cache` 或 `--bundle`。
 - 看 `review.firstProblem` 的事件、全局帧与 `source.line`。输入 ID 可定位时，同时给出轮次和单轮输入帧。目标死亡等全局事件可能没有行号。若有 `nextObservedOpen`，它只表示同轮同技能之后观测到的窗口。改动输入可能改变后续事件。
 - 看 `failedExpectationLine` 和 `review.violations` 区分动作失败与验收失败。检查 `skippedLines`。确认 `review.origin`、目标生命、`minSp`、`spDelta`、`lastDelta` 和自动切人。有限轮次不能证明无限循环。
-- 可选的 `--project` 是单轮可编辑项目，供已有搜索和偏移工具使用。`--report` 为完整 loop 报告，额外附 `axis`。该报告的顶层 ok 只表示执行检查，重审时需将 `axis.expect` 中的要求传给 `xaihi review endaxis`。命令摘要的顶层 ok 包含验收要求。
+- 可选的 `--project` 是单轮可编辑项目，供已有搜索和偏移工具使用。`--report` 为完整 loop 报告，额外附 `axis`。其中 `axis.endaxisProject` 是已展开全部轮次的项目 JSON 文本，可在 TUI 排轴页按 `e` 导出。该报告的顶层 ok 只表示执行检查，重审时需将 `axis.expect` 中的要求传给 `xaihi review endaxis`。命令摘要的顶层 ok 包含验收要求。
 - `axis.builds` 记录后端实际构筑。默认采用该版本 Endaxis 的养成、零精锻、零初始终结能量和单敌训练场景。核对 `axis.observations.windows` 的 opened 与 consumed，按干员和窗口序号配对，技能阶段改变时另记实际消费的技能。`expired` 表示到期，`clearedBy` 指向使用时清除该窗口的同干员窗口。未见结局时保持未知。
 - `axis.observations.buffs` 只收录有装备来源的 BuffApplied。`damage` 只保留后端注明装备来源或装备修正的伤害事件，使用 `source.line` 追溯动作。摘要 `gearDamageEvents` 是这些事件的数量。同一事件可能涉及多个修正，不据此分摊伤害。缺记录也不能证明被动无效。
 

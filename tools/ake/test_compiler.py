@@ -360,6 +360,16 @@ period 300f
         self.assertTrue(any(not c["passed"] and not c["window"] for c in trace["combos"]))
         axis = json.loads(report.read_bytes())["axis"]
         self.assertEqual(axis["trace"]["combos"],trace["combos"])
+        casts = axis["timeline"]["casts"]
+        combo, = [c for c in casts if c["round"] == 2 and c["line"] == 28]
+        self.assertTrue(combo["accepted"])
+        self.assertEqual((combo["input"], combo["start"], combo["hits"]),
+                         (1837+249, 1837+249, [1837+273]))
+        battle = [c for c in casts if c["line"] == 31]
+        self.assertEqual([c["boundary"] for c in battle], [477, 1837+485])
+        self.assertEqual([[(w["first"],w["last"]) for w in c["followups"]] for c in battle],
+                         [[(478,527)],[(1837+486,1837+487),(1837+507,1837+541)]])
+        self.assertEqual(set(battle[0]["followups"][0]["actions"]), {"普攻","战技","处决"})
         self.assertEqual(sum(a["cleared"] for a in result["efficiency"]["actors"]),4)
         swap, = self.replay(src,0,"--trace","1:29",cycles=1)["trace"]["replacements"]
         self.assertNotEqual(swap["before"]["instanceId"],swap["after"]["instanceId"])

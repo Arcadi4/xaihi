@@ -29,6 +29,15 @@ def actor(name, combo, battle=None):
 
 
 class SequenceTests(unittest.TestCase):
+    def test_action_time_is_not_damage_or_cooldown(self):
+        skill = dict(type=0, ids=["a", "b"])
+        permit = dict(action="AllowNextSkillAction", start=12, end=17, allowedSkillIdList=["b"])
+        events = [permit, dict(action="DamageAction", start=9, end=14)]
+        attach_timing({"actor": dict(skills=[skill])},
+                      {"a": dict(durationFrame=150, events=events)}.get, "r")
+        self.assertEqual(skill["motionById"], {"a": dict(durationFrame=150, events=[permit])})
+        self.assertNotIn("nextWindow", skill["basicSequence"]["steps"][0])
+
     def test_only_unambiguous_overlapping_windows(self):
         def window(target):
             return [dict(action="ComboCacheAction", start=2, end=17,

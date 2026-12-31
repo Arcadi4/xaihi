@@ -213,8 +213,16 @@ def attach_timing(operators, lookup, revision):
     """Preserve branch identity, not inferred hit times. Missing assets stay unknown."""
     for row in operators.values():
         for skill in row["skills"]:
+            assets = {key: lookup(key) or {} for key in skill["ids"]}
+            # Natural lifetime and transitions are separate from damage events.
+            motion = {key: dict(durationFrame=data.get("durationFrame"),
+                                events=[e for e in data["events"] if e["action"] in
+                                        ("ComboCacheAction", "AllowNextSkillAction")])
+                      for key, data in assets.items() if "events" in data}
+            if motion:
+                skill["motionById"] = motion
             if skill["type"] == 0:
-                steps = attack_sequence(skill["ids"], lambda key: (lookup(key) or {}).get("events"))
+                steps = attack_sequence(skill["ids"], lambda key: assets[key].get("events"))
                 if steps:
                     skill["basicSequence"] = dict(sharedRevision=revision, steps=steps)
                 continue
@@ -222,8 +230,8 @@ def attach_timing(operators, lookup, revision):
                 continue
             timing, operations = {}, {}
             for key in skill["ids"]:
-                data = lookup(key)
-                if not data or "events" not in data:
+                data = assets[key]
+                if "events" not in data:
                     continue
                 operations[key] = data["stateOps"]
                 timing[key] = [e for e in data["events"] if e["action"] in

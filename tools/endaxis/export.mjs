@@ -40,9 +40,15 @@ function makeTrack(member, operator, { db, build }) {
     requireThat(def, 'Endaxis 未收录装备 ' + item.id);
     return def;
   }
+  const instance = build.createDefaultOperatorInstance(operator);
+  if (member.potential !== undefined) {
+    requireThat(Number.isInteger(member.potential) && member.potential >= 0 && member.potential <= 5,
+      member.name + ' 潜能应为 0 至 5');
+    instance.potential = member.potential;
+  }
   return {
     id: 'track-' + member.slot,
-    operator: build.createDefaultOperatorInstance(operator),
+    operator: instance,
     weapon: weapon ? build.createDefaultWeaponInstance(lookup(weapon, id => db.getWeapon(id))) : null,
     gears: Object.fromEntries(slots.map((key, i) => [key, pieces[i]
       ? build.createDefaultGearInstance(lookup(pieces[i], id => db.getGear(id)), 0) : null])),
