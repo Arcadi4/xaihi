@@ -1,5 +1,7 @@
 """Versioned TableCfg and separately revisioned shared assets from AKEData."""
+import errno
 import hashlib
+import tomllib
 import json
 import math
 import os
@@ -24,14 +26,18 @@ def save(path, data):
     os.replace(tmp.name, path)
 
 
+class DownloadError(OSError):
+    pass
+
+
 def fetch(path):
     result = subprocess.run(
         ["curl", "-q", "--fail", "--silent", "--show-error", "--location",
          "--proto", "=https", "--max-time", "90", "--retry", "2", BASE + quote(path)],
-        stdout=subprocess.PIPE,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
     if result.returncode:
-        raise OSError(f"cannot download {path} (curl {result.returncode})")
+        raise DownloadError(result.returncode, result.stderr.decode("utf8", "replace").strip())
     return result.stdout
 
 
@@ -402,9 +408,32 @@ def refresh(source, profile):
     save(source.cache / "roster.json", encoded)
 
 
+def refresh_error(error, offline, profile):
+    if isinstance(error, DownloadError):
+        if error.errno == 28:
+            return "下载图鉴超时。请检查网络后重试。"
+        if error.errno in (35, 60):
+            return "无法验证图鉴服务器的安全连接。请检查系统时间和网络设置。"
+        if error.errno == 22:
+            return "图鉴服务器暂时无法提供所需文件。请稍后重试。"
+        return "无法连接图鉴服务器。请检查网络或代理设置后重试。"
+    if isinstance(error, FileNotFoundError) and error.filename == "curl":
+        return "找不到 curl。请先安装 curl 并确保终端能运行它。"
+    if isinstance(error, PermissionError) or getattr(error, "errno", None) == errno.EROFS:
+        return "没有权限读写图鉴文件。请检查缓存目录和配置文件的权限。"
+    if getattr(error, "errno", None) == errno.ENOSPC:
+        return "磁盘空间不足。请腾出空间后重试。"
+    if profile and (getattr(error, "filename", None) == str(profile) or isinstance(error, tomllib.TOMLDecodeError)):
+        return "无法读取指定的配置。请检查 --profile 文件路径和 TOML 格式。"
+    if offline:
+        return "本地原始图鉴缺失或不完整。请联网运行 xaihi data refresh。"
+    if isinstance(error, OSError):
+        return "读写图鉴失败。请检查缓存目录是否可用。"
+    return "图鉴数据校验失败。请检查指定版本和配置，或稍后重新下载。"
+
+
 def main():
     import argparse
-    import tomllib
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--cache", type=Path, default=Path(".xaihi/ake"))
@@ -420,7 +449,9 @@ def main():
         print(f"AKEData version={source.version} shared={source.revision} "
               f"verified={len(source.used)} downloaded={source.downloaded} cache={args.cache}")
     except (KeyError, ValueError, TypeError, OSError) as error:
-        parser.error(str(error))
+        if os.environ.get("XAIHI_DEBUG") == "1":
+            raise
+        parser.exit(1, "xaihi: " + refresh_error(error, args.offline, args.profile) + "\n")
 
 
 if __name__ == "__main__":

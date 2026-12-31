@@ -2,7 +2,6 @@ use super::super::skills::Skill;
 use super::{
     Ink::{self, *},
     plans::column,
-    rgb,
 };
 use crate::roster::axis::FPS;
 use unicode_width::UnicodeWidthStr;
@@ -58,7 +57,7 @@ pub(super) fn chart(skill: &Skill, width: usize) -> Vec<(Ink, String)> {
                 }
             }
             lines.push((
-                Lane(rgb(0, 124, 113)),
+                Lane(super::HIT),
                 format!("0f  {}  {duration}f", track.iter().collect::<String>()),
             ));
         } else {

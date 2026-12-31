@@ -68,13 +68,24 @@ def package(tmp):
     with (skill / "SKILL.md").open("a", encoding="utf-8") as f:
         f.write("\n## 便携发行包\n\n这个 Skill 与 CLI 一起安装。在用户信任的解压根目录工作，"
                 "将命令中的 xaihi 替换为 " + (r".\xaihi.exe" if WINDOWS else "./xaihi") +
-                "。缺图鉴时请玩家先运行同目录的启动脚本。不要从其他工作目录寻找同名程序。\n")
+                "。缺图鉴时运行同目录的 CLI 并传入 init。不要从其他工作目录寻找同名程序。\n")
     shutil.copyfile(ROOT / "tools/dist/START.md", dest / "START.md")
     start = "start.cmd" if WINDOWS else "start.command"
     shutil.copyfile(ROOT / "tools/dist" / start, dest / start)
     (dest / start).chmod(0o755)
     archive = shutil.make_archive(str(ROOT / "target/dist" / name), "zip" if WINDOWS else "gztar", tmp, name)
     print(archive)
+
+    # Keep a standalone native Skill usable offline without PATH, Node or Python.
+    standalone = tmp / "native" / "xaihi"
+    shutil.copytree(ROOT / "skills/xaihi", standalone)
+    runtime = standalone / "bin"
+    runtime.mkdir()
+    for part in [cli.name, "libexec", "licenses", "LICENSE", "tools"]:
+        (dest / part).rename(runtime / part)
+    skill_name = f"xaihi-skill-{version}-{system}-{cpu}"
+    print(shutil.make_archive(str(ROOT / "target/dist" / skill_name),
+                              "zip" if WINDOWS else "gztar", standalone.parent, standalone.name))
 
 
 if __name__ == "__main__":

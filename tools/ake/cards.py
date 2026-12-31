@@ -1,5 +1,6 @@
 """Skill cards for the embedded cache reader and the XAIP builder."""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -43,6 +44,10 @@ def section(body):
     return " ".join(parts)
 
 
+class BranchMismatch(ValueError):
+    pass
+
+
 def describe(skill, compact, overview):
     kind = skill["type"]
     label = CODES.get(kind, str(kind))
@@ -57,7 +62,7 @@ def describe(skill, compact, overview):
     ids = skill.get("ids") or ["?"]
     stats = skill.get("stats") or [None] * len(ids)
     if len(stats) != len(ids):
-        raise ValueError(f"技能 ID 与分支数值数量不符 {skill['name']}")
+        raise BranchMismatch("技能 ID 与分支数值数量不符")
     names = {m["conditionId"]: m["name"] for m in modes}
     parts = [branch_label(x, names, overview) for x in stats]
     if not compact:
@@ -95,7 +100,15 @@ def main():
         index = json.loads(Path(sys.argv[1]).read_bytes())
         print(json.dumps(cards(index, **dict.fromkeys(sys.argv[2:], True)), ensure_ascii=False))
     except (KeyError, TypeError, ValueError, OSError) as e:
-        sys.exit(f"invalid roster.json ({e}), run data refresh --offline")
+        if os.environ.get("XAIHI_DEBUG") == "1":
+            raise
+        if isinstance(e, BranchMismatch):
+            sys.exit(f"xaihi: {e}。请运行 xaihi data refresh 重建图鉴。")
+        if isinstance(e, FileNotFoundError):
+            sys.exit("xaihi: 尚未初始化图鉴。请运行 xaihi init，或打开 xaihi 后按 i。")
+        if isinstance(e, PermissionError):
+            sys.exit("xaihi: 无法读取图鉴。请检查缓存目录的读取权限。")
+        sys.exit("xaihi: 图鉴索引损坏或版本不兼容。请运行 xaihi data refresh --offline 重建。")
 
 
 if __name__ == "__main__":

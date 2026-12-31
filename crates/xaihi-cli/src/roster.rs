@@ -95,10 +95,8 @@ fn cached(cache: Option<&Path>, view: View) -> Result<Roster, Failure> {
     };
     args.extend(flags.iter().map(std::ffi::OsString::from));
     let out = crate::refresh::worker("cards", include_str!("../../../tools/ake/cards.py"), &args)?;
-    serde_json::from_slice(&out).map_err(|e| {
-        Failure::input(format!(
-            "invalid roster.json ({e}), run data refresh --offline"
-        ))
+    serde_json::from_slice(&out).map_err(|_| {
+        Failure::input("图鉴格式不兼容。请运行 xaihi data refresh --offline 重建索引。")
     })
 }
 

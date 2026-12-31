@@ -5,7 +5,7 @@ use super::{App, Page};
 use crossterm::{
     cursor::MoveTo,
     queue,
-    style::{Color, Print, ResetColor, SetBackgroundColor, Stylize},
+    style::{Color, Print, ResetColor, Stylize},
     terminal::{Clear, ClearType},
 };
 use std::io::{self, Write};
@@ -23,13 +23,11 @@ fn ownership(app: &App, name: &str) -> String {
         None => String::new(),
     }
 }
-const fn rgb(r: u8, g: u8, b: u8) -> Color {
-    Color::Rgb { r, g, b }
-}
-const PAPER: Color = rgb(250, 251, 252);
-const BLUE: Color = rgb(41, 87, 191);
-const TEXT: Color = rgb(39, 51, 65);
-const SOFT: Color = rgb(90, 103, 119);
+// Use the terminal's default foreground/background and its standard ANSI slots.
+const ACCENT: Color = Color::DarkBlue;
+const WINDOW: Color = Color::DarkMagenta;
+const HIT: Color = Color::DarkGreen;
+const WARNING: Color = Color::DarkYellow;
 
 // Batch the frame into one write. NO_COLOR still has explicit text markers.
 struct Frame {
@@ -43,7 +41,7 @@ enum Ink {
     Muted,
     Accent,
     Selected,
-    Tile(bool, bool),
+    Strong,
     Rule,
     Lane(Color),
     Running(Color),
@@ -56,20 +54,13 @@ impl Frame {
         }
         let label = clip(s, self.w - x).stylize();
         let text = match style {
-            Running(color) => label.with(color).on(rgb(225, 235, 250)).bold(),
-            Lane(color) => label.with(color).on(PAPER).bold(),
-            Normal => label.with(TEXT).on(PAPER),
-            Muted => label.with(SOFT).on(PAPER),
-            Accent => label.with(BLUE).on(PAPER).bold(),
-            Selected => label.white().on(BLUE).bold(),
-            Rule => label.with(rgb(199, 205, 212)).on(PAPER),
-            Tile(held, meta) => label
-                .with(if meta || !held { SOFT } else { TEXT })
-                .on(if held {
-                    rgb(231, 235, 241)
-                } else {
-                    rgb(239, 241, 243)
-                }),
+            Running(color) => label.with(color).underlined(),
+            Lane(color) => label.with(color).bold(),
+            Normal | Muted => label,
+            Rule => label.dim(),
+            Accent => label.with(ACCENT).bold(),
+            Selected => label.reverse().bold(),
+            Strong => label.bold(),
         };
         queue!(self.buf, MoveTo(x as u16, y as u16), Print(text))
     }
@@ -90,6 +81,9 @@ impl Frame {
                 name,
                 if page == *tab { Accent } else { Muted },
             )?;
+        }
+        if app.cards.is_empty() {
+            return Ok(());
         }
         let count = if app.changes() > 0 {
             format!("待保存 {}", app.changes())
@@ -165,14 +159,15 @@ impl Frame {
                 x,
                 y,
                 &label,
-                if focus { Selected } else { Tile(held, false) },
+                if focus {
+                    Selected
+                } else if held {
+                    Strong
+                } else {
+                    Normal
+                },
             )?;
-            self.put(
-                x,
-                y + 1,
-                &desc,
-                if focus { Selected } else { Tile(held, true) },
-            )?;
+            self.put(x, y + 1, &desc, if focus { Selected } else { Muted })?;
         }
         self.put(2, self.h - 5, &"─".repeat(self.w - 5), Rule)?;
         if let Some(&id) = visible.get(app.index) {
@@ -302,6 +297,33 @@ impl Frame {
     }
 
     fn browser(&mut self, app: &App, visible: &[usize]) -> io::Result<()> {
+        if app.setup_visible() {
+            let (title, hint) = if !app.needs_init {
+                (
+                    "图鉴读取失败",
+                    "PgUp/Dn 查看详情    2 配队    3 排轴    q 退出",
+                )
+            } else if !app.roster_error.is_empty() {
+                ("图鉴还没准备好", "i 重试    2 配队    3 排轴    q 退出")
+            } else {
+                (
+                    "首次使用 · 准备干员图鉴",
+                    "i 初始化图鉴    2 配队    3 排轴    q 退出",
+                )
+            };
+            self.put(2, 4, title, Strong)?;
+            let lines = if app.roster_error.is_empty() {
+                vec![
+                    (Accent, "按 i 下载公共图鉴，完成后自动打开干员页。".into()),
+                    (Normal, "首次下载约 57 MiB，同一用户在各目录共享。".into()),
+                    (Muted, "图鉴不含个人持有记录，可稍后自己录入。".into()),
+                ]
+            } else {
+                vec![(Normal, app.roster_error.clone())]
+            };
+            self.lines(2, 6, self.h - 9, app.scroll, lines)?;
+            return self.put(2, self.h - 1, hint, Muted);
+        }
         match app.page {
             Page::Roster if app.detail => self.timing(app, visible)?,
             Page::Roster => self.grid(app, visible)?,
@@ -371,13 +393,7 @@ pub(super) fn draw(
         w: cols.saturating_sub(1) as usize,
         h: rows as usize,
     };
-    queue!(
-        f.buf,
-        SetBackgroundColor(PAPER),
-        MoveTo(0, 0),
-        Clear(ClearType::All),
-        ResetColor
-    )?;
+    queue!(f.buf, ResetColor, MoveTo(0, 0), Clear(ClearType::All))?;
     if f.w < 63 || f.h < 14 {
         f.put(
             0,
@@ -434,6 +450,46 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_use_and_retry_do_not_look_like_an_empty_search() {
+        let mut app = App {
+            needs_init: true,
+            ..Default::default()
+        };
+        for (failure, expected) in [("", "按 i 下载"), ("连接超时", "i 重试")] {
+            app.roster_error = failure.into();
+            let mut buf = vec![];
+            draw(&mut buf, &app, &[], (64, 14)).unwrap();
+            let output = String::from_utf8(buf).unwrap();
+            assert!(output.contains(expected) && output.contains(failure));
+            assert!(!output.contains("没有匹配") && !output.contains("持有 0 / 0"));
+        }
+    }
+
+    #[test]
+    fn no_custom_background_or_rgb_palette() {
+        let mut f = Frame {
+            buf: vec![],
+            w: 80,
+            h: 24,
+        };
+        for style in [
+            Normal,
+            Muted,
+            Selected,
+            Accent,
+            Rule,
+            Strong,
+            Running(ACCENT),
+            Lane(WINDOW),
+        ] {
+            f.put(0, 0, "test", style).unwrap();
+        }
+        let out = String::from_utf8(f.buf).unwrap();
+        assert!(!out.contains("[48;") && !out.contains("[38;2;"));
+        assert!(out.contains("[7m"));
+    }
 
     #[test]
     fn chinese_text_uses_display_columns() {

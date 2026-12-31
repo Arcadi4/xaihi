@@ -52,6 +52,7 @@ struct App {
     saved: Option<Profile>,
     held: Profile,
     roster_error: String,
+    needs_init: bool,
     filter: usize,
     columns: usize,
     search: String,
@@ -83,26 +84,55 @@ pub(crate) fn run(bundle: Option<&Path>, source: Option<&Path>) -> Result<(), Fa
         frames: true,
         ..Default::default()
     };
-    let roster = read(bundle, None, View::Sheet);
-    match &roster {
-        Ok(data) => {
-            let source = bundle.and_then(|path| super::XaipPackSource::open(path).ok());
-            app.cards = skills::operators(data, source.as_ref());
-            match inventory::snapshot(&app.known()) {
-                Ok(saved) => {
-                    app.held = saved.clone().unwrap_or_default();
-                    app.saved = saved;
-                }
-                Err(e) => app.roster_error = e.message,
+    app.needs_init = bundle.is_none()
+        && matches!(
+            crate::refresh::cache_for_read()
+                .join("roster.json")
+                .try_exists(),
+            Ok(false)
+        );
+    let roster = if app.needs_init {
+        None
+    } else {
+        match read(bundle, None, View::Sheet) {
+            Ok(data) => {
+                app.load_cards(&data, bundle);
+                Some(data)
+            }
+            Err(e) => {
+                app.roster_error = if bundle.is_some() {
+                    "无法打开离线包。请检查 --bundle 路径和文件格式。".into()
+                } else {
+                    e.message
+                };
+                None
             }
         }
-        Err(e) => app.roster_error = format!("请检查图鉴或运行 xaihi init · {}", e.message),
-    }
-    app.interact(roster.as_ref().ok(), bundle, source)
+    };
+    app.interact(roster, bundle, source)
         .map_err(|e| Failure::input(e.to_string()))
 }
 
 impl App {
+    fn load_cards(&mut self, data: &Roster, bundle: Option<&Path>) {
+        self.roster_error.clear();
+        self.needs_init = false;
+        let source = bundle.and_then(|path| super::XaipPackSource::open(path).ok());
+        self.cards = skills::operators(data, source.as_ref());
+        match inventory::snapshot(&self.known()) {
+            Ok(saved) => {
+                self.held = saved.clone().unwrap_or_default();
+                self.saved = saved;
+            }
+            Err(e) => self.roster_error = e.message,
+        }
+    }
+    fn setup_visible(&self) -> bool {
+        self.page == Page::Roster
+            && self.cards.is_empty()
+            && (self.needs_init || !self.roster_error.is_empty())
+    }
+
     fn known(&self) -> BTreeSet<&str> {
         self.cards.iter().map(|c| c.label.as_str()).collect()
     }
@@ -169,7 +199,7 @@ impl App {
     }
     fn interact(
         &mut self,
-        roster: Option<&Roster>,
+        mut roster: Option<Roster>,
         bundle: Option<&Path>,
         source: Option<&Path>,
     ) -> io::Result<()> {
@@ -183,7 +213,7 @@ impl App {
             if self.page != Page::Roster
                 && let Some(&id) = visible.get(self.index)
             {
-                library::preview(&mut self.files[id], roster, &self.cards);
+                library::preview(&mut self.files[id], roster.as_ref(), &self.cards);
             }
             let size = terminal::size()?;
             self.columns = view::columns(size.0.saturating_sub(1) as usize);
@@ -219,6 +249,29 @@ impl App {
                 self.skill = 0;
                 self.scroll = 0;
                 continue;
+            }
+            if self.setup_visible() {
+                if key.code == Char('i')
+                    && !ctrl
+                    && self.needs_init
+                    && key.kind == KeyEventKind::Press
+                {
+                    self.notice = "正在准备图鉴，请稍候…".into();
+                    view::draw(&mut out, self, &visible, size)?;
+                    self.scroll = 0;
+                    self.notice.clear();
+                    match crate::refresh::prepare(false, false) {
+                        Ok(data) => {
+                            self.load_cards(&data, None);
+                            roster = Some(data);
+                        }
+                        Err(e) => self.roster_error = e.message,
+                    }
+                    continue;
+                }
+                if !quit && !matches!(key.code, Char('1' | '2' | '3' | 'q') | PageUp | PageDown) {
+                    continue;
+                }
             }
             let current = visible.get(self.index).copied();
             if self.page == Page::Axes

@@ -37,6 +37,11 @@ def check(archive):
         else:
             shutil.unpack_archive(archive, tmp, filter="data")
         root, = Path(tmp).iterdir()
+        native = archive.name.startswith("xaihi-skill-")
+        skill = root if native else root / ".agents/skills/xaihi"
+        if native:
+            assert root.name == "xaihi"
+            root = root / "bin"
         cli = root / ("xaihi.exe" if os.name == "nt" else "xaihi")
         assert not (root / ".xaihi").exists()
         config_home = Path(tmp) / "config"
@@ -47,18 +52,25 @@ def check(archive):
             "XDG_CONFIG_HOME": str(config_home),
             "XDG_CACHE_HOME": str(cache_home),
         }
-        for name in ["SKILL.md", "rotation.md", "lab.md", "agents/openai.yaml", "LICENSE"]:
-            assert (root / ".agents/skills/xaihi" / name).is_file()
-        for name in ["tools/endaxis/run.mjs", "fixtures/rotation/mimino.axis", "fixtures/rotation/attacks.toml",
-                     "start.cmd" if os.name == "nt" else "start.command"]:
-            assert (root / name).is_file()
+        for name in ["scripts/xaihi.mjs", "SKILL.md", "rotation.md", "lab.md", "agents/openai.yaml", "LICENSE"]:
+            assert (skill / name).is_file()
+        assert (root / "tools/endaxis/run.mjs").is_file()
+        assert (root / "licenses").is_dir()
+        if not native:
+            for name in ["fixtures/rotation/mimino.axis", "fixtures/rotation/attacks.toml",
+                         "start.cmd" if os.name == "nt" else "start.command"]:
+                assert (root / name).is_file()
 
         def run(*args, expect=0, cwd=root):
             p = subprocess.run([cli, *args], cwd=cwd, capture_output=True, encoding="utf-8",
                                env=env, timeout=40)
             assert p.returncode == expect, (p.args, p.stderr, p.stdout[:250])
+            if expect:
+                assert not any(t in p.stderr for t in ("Traceback", "[Errno", "usage:", "invalid roster.json")), p.stderr
             return p.stdout
 
+        assert "tui" in run("--help")
+        run("data", "roster", "--names", expect=1)
         run("init", "--offline", expect=1)
         cache(root / ".xaihi/ake")
         run("data", "refresh", "--cache", str(root / ".xaihi/ake"), "--offline")
@@ -72,15 +84,16 @@ def check(archive):
         assert index.is_file() and owned.is_file() and global_owned.read_bytes() == owned.read_bytes()
         previous = index.stat().st_mtime_ns
         assert "图鉴已就绪" in run("init")
-        # Launch from outside the workspace, as a desktop file manager may do.
-        if os.name == "nt":
-            launcher = [os.environ["COMSPEC"], "/d", "/c", str(root / "start.cmd")]
-        else:
-            launcher = [root / "start.command"]
-        launcher_env = {**env, "PATH": os.environ.get("PATH", "")}
-        started = subprocess.run(launcher, input=b"\n", cwd=tmp, capture_output=True, env=launcher_env,
-                                 timeout=30)
-        assert started.returncode == 0 and "图鉴已就绪".encode() in started.stdout, started
+        if not native:
+            # Launch from outside the workspace, as a desktop file manager may do.
+            if os.name == "nt":
+                launcher = [os.environ["COMSPEC"], "/d", "/c", str(root / "start.cmd")]
+            else:
+                launcher = [root / "start.command"]
+            launcher_env = {**env, "PATH": os.environ.get("PATH", "")}
+            started = subprocess.run(launcher, input=b"\n", cwd=tmp, capture_output=True, env=launcher_env,
+                                     timeout=30)
+            assert started.returncode == 0 and "图鉴已就绪".encode() in started.stdout, started
         assert not (Path(tmp) / ".xaihi").exists()
         assert previous == index.stat().st_mtime_ns and global_owned.read_bytes().strip().decode() == "甲"
         assert "甲" in run("data", "roster", "--owned", "--names", cwd=tmp)

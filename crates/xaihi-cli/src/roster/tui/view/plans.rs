@@ -1,5 +1,5 @@
 use super::super::{Item, library::Member};
-use super::{App, Frame, Ink::*, Page, clip, io, rgb, wrap};
+use super::{App, Frame, Ink::*, Page, clip, io, wrap};
 use crate::roster::{loadout, tui::library::Team};
 use unicode_width::UnicodeWidthStr;
 
@@ -127,7 +127,7 @@ impl Frame {
         let stride = (self.w - start) / 4;
         let width = stride - 1;
         let suits = team.members.each_ref().map(suit);
-        let green = Lane(rgb(0, 124, 113));
+        let green = Lane(super::HIT);
         self.put(2, 5, "队员", Muted)?;
         self.put(2, 6, "方案", Muted)?;
         self.put(2, 7, "我的", Muted)?;
@@ -141,11 +141,7 @@ impl Frame {
                 x,
                 5,
                 &format!("{}{}", name, " ".repeat(width - name.width())),
-                if i == app.skill {
-                    Selected
-                } else {
-                    Tile(true, false)
-                },
+                if i == app.skill { Selected } else { Strong },
             )?;
             let potential = m
                 .potential
@@ -158,7 +154,7 @@ impl Frame {
                 x,
                 7,
                 &clip(&mine, width),
-                if diff { Lane(rgb(177, 82, 22)) } else { Muted },
+                if diff { Lane(super::WARNING) } else { Muted },
             )?;
         }
         let mut table = Vec::new();

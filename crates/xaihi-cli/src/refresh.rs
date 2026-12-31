@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
-use xaihi_pack::xaip::View;
+use xaihi_pack::xaip::{Roster, View};
 
 #[derive(clap::Args, Default)]
 pub(super) struct Options {
@@ -28,6 +28,12 @@ pub(super) struct Options {
 }
 
 pub(super) fn run(options: &Options) -> Result<(), Failure> {
+    let output = refresh(options)?;
+    print!("{}", String::from_utf8_lossy(&output));
+    Ok(())
+}
+
+fn refresh(options: &Options) -> Result<Vec<u8>, Failure> {
     const SOURCE: &str = concat!(
         "RELATION_TOML = r\"\"\"",
         include_str!("../../../tools/ake/relations.toml"),
@@ -56,9 +62,7 @@ pub(super) fn run(options: &Options) -> Result<(), Failure> {
     if options.offline {
         args.push("--offline".into());
     }
-    let output = worker("refresh", SOURCE, &args)?;
-    print!("{}", String::from_utf8_lossy(&output));
-    Ok(())
+    worker("refresh", SOURCE, &args)
 }
 
 pub(super) fn cache() -> PathBuf {
@@ -88,33 +92,20 @@ fn migrate_cache(legacy: &Path, global: &Path) -> Result<(), Failure> {
 }
 
 fn copy_cache_tree(source: &Path, destination: &Path) -> Result<(), Failure> {
-    let entries = fs::read_dir(source).map_err(|error| {
-        Failure::input(format!(
-            "无法读取旧图鉴缓存 {}（{error}）",
-            source.display()
-        ))
-    })?;
-    fs::create_dir_all(destination).map_err(|error| {
-        Failure::input(format!(
-            "无法创建全局图鉴目录 {}（{error}）",
-            destination.display()
-        ))
-    })?;
+    let entries = fs::read_dir(source).map_err(cache_error)?;
+    fs::create_dir_all(destination).map_err(cache_error)?;
     let mut entries = entries
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| Failure::input(format!("无法读取旧图鉴缓存（{error}）")))?;
+        .map_err(cache_error)?;
     entries.sort_by_key(|entry| entry.file_name().to_string_lossy() == "roster.json");
     for entry in entries {
         let from = entry.path();
         let to = destination.join(entry.file_name());
-        let file_type = entry
-            .file_type()
-            .map_err(|error| Failure::input(format!("无法读取旧图鉴缓存条目（{error}）")))?;
+        let file_type = entry.file_type().map_err(cache_error)?;
         if file_type.is_symlink() {
-            return Err(Failure::input(format!(
-                "旧图鉴缓存含符号链接，未迁移 {}",
-                from.display()
-            )));
+            return Err(Failure::input(
+                "旧图鉴含符号链接，已停止迁移。请在空目录运行 xaihi init。",
+            ));
         }
         if file_type.is_dir() {
             copy_cache_tree(&from, &to)?;
@@ -155,7 +146,7 @@ fn copy_file_if_missing(source: &Path, destination: &Path) -> Result<(), Failure
     })();
     result.map_err(|error| {
         let _ = fs::remove_file(&temporary);
-        Failure::input(format!("无法迁移图鉴文件 {}（{error}）", source.display()))
+        cache_error(error)
     })
 }
 
@@ -165,28 +156,8 @@ pub(super) fn init(offline: bool, bundle: Option<&Path>) -> Result<(), Failure> 
             "init prepares the user cache; use data roster directly with --bundle",
         ));
     }
+    let roster = prepare(offline, true)?;
     let cache = cache();
-    if !cache.join("roster.json").is_file() {
-        migrate_legacy_cache(&cache)?;
-    }
-    if !cache
-        .join("roster.json")
-        .try_exists()
-        .map_err(|e| Failure::input(format!("无法读取本地图鉴目录（{e}）")))?
-    {
-        if !offline {
-            eprintln!("正在从 data.akedata.wiki 下载并校验图鉴，首次约 57 MiB…");
-        }
-        run(&Options {
-            offline,
-            ..Default::default()
-        })?;
-    }
-    let roster = crate::roster::read(None, Some(&cache), View::Sheet)?;
-    if roster.cards.is_empty() || roster.gear.is_empty() {
-        return Err(Failure::input("图鉴不完整。请用 data refresh 重建。"));
-    }
-    crate::roster::migrate_legacy_inventory()?;
     println!(
         "图鉴已就绪 · {} · {} 条干员记录 · {} 件装备",
         roster.version,
@@ -201,10 +172,48 @@ pub(super) fn init(offline: bool, bundle: Option<&Path>) -> Result<(), Failure> 
     Ok(())
 }
 
-fn io_error(err: io::Error) -> Failure {
-    Failure::input(format!(
-        "本地数据工具启动失败，请保留发行包的 libexec 目录或安装 Python 3.11+（{err}）"
-    ))
+// The terminal UI draws its own progress while in the alternate screen.
+pub(super) fn prepare(offline: bool, verbose: bool) -> Result<Roster, Failure> {
+    let cache = cache();
+    if !cache.join("roster.json").is_file() {
+        migrate_legacy_cache(&cache)?;
+    }
+    if !cache
+        .join("roster.json")
+        .try_exists()
+        .map_err(cache_error)?
+    {
+        if verbose && !offline {
+            eprintln!("正在从 data.akedata.wiki 下载并校验图鉴，首次约 57 MiB…");
+        }
+        let output = refresh(&Options {
+            offline,
+            ..Default::default()
+        })?;
+        if verbose {
+            print!("{}", String::from_utf8_lossy(&output));
+        }
+    }
+    let roster = crate::roster::read(None, Some(&cache), View::Sheet)?;
+    if roster.cards.is_empty() || roster.gear.is_empty() {
+        return Err(Failure::input("图鉴不完整。请用 data refresh 重建。"));
+    }
+    crate::roster::migrate_legacy_inventory()?;
+    Ok(roster)
+}
+
+fn cache_error(error: io::Error) -> Failure {
+    Failure::input(match error.kind() {
+        io::ErrorKind::StorageFull => "图鉴缓存空间不足。请腾出磁盘空间后重试。",
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
+            "无法读写图鉴缓存。请检查缓存目录的权限。"
+        }
+        _ => "无法访问图鉴缓存。请检查缓存目录和磁盘空间后重试。",
+    })
+}
+
+fn io_error(_: io::Error) -> Failure {
+    Failure::input("本地数据工具启动失败。请完整解压发行包，源码版请检查 Python 3.11+。")
 }
 
 /// Portable builds ship the same two Python entry points next to the executable.
@@ -237,7 +246,16 @@ pub(super) fn worker(task: &str, script: &str, args: &[OsString]) -> Result<Vec<
         .map(|mut input| input.write_all(script.as_bytes()));
     let out = child.wait_with_output().map_err(io_error)?;
     if !out.status.success() {
-        return Err(Failure::input(String::from_utf8_lossy(&out.stderr).trim()));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let reason = if env::var("XAIHI_DEBUG").as_deref() == Ok("1") {
+            stderr.trim()
+        } else {
+            stderr
+                .trim()
+                .strip_prefix("xaihi: ")
+                .unwrap_or("图鉴工具运行失败。请检查安装是否完整，设置 XAIHI_DEBUG=1 可查看详情。")
+        };
+        return Err(Failure::input(reason));
     }
     write.transpose().map_err(io_error)?;
     Ok(out.stdout)

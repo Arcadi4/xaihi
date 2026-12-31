@@ -1,6 +1,6 @@
 use super::super::replay::{Cast, Scene};
 use super::plans::{column, glyph};
-use super::{App, Frame, Ink::*, clip, io, rgb};
+use super::{App, Frame, Ink::*, clip, io};
 use unicode_width::UnicodeWidthStr;
 
 fn at(frame: u32, base: u32, frames: bool) -> String {
@@ -175,10 +175,10 @@ impl Frame {
                 )?;
                 ticks.push(pos(f));
             }
-            let open = Lane(rgb(145, 76, 169));
-            let heavy = Lane(rgb(177, 82, 22));
-            let hit = Lane(rgb(0, 124, 113));
-            let running = Running(rgb(109, 147, 203));
+            let open = Lane(super::WINDOW);
+            let heavy = Lane(super::WARNING);
+            let hit = Lane(super::HIT);
+            let running = Running(super::ACCENT);
             let openings = r
                 .report
                 .map(|v| v.openings(left, right))
@@ -196,7 +196,7 @@ impl Frame {
                 });
                 if let (Some(a), Some(b)) = (lanes.clone().min(), lanes.max()) {
                     for line in row + a * stride + 1..row + b * stride {
-                        self.put(pos(group.frame), line, "┊", Lane(rgb(183, 144, 198)))?;
+                        self.put(pos(group.frame), line, "┊", Lane(super::WINDOW))?;
                     }
                 }
             }
@@ -253,7 +253,7 @@ impl Frame {
                                     y,
                                     &"━".repeat(part.len()),
                                     if part[0] {
-                                        Running(rgb(145, 76, 169))
+                                        Running(super::WINDOW)
                                     } else {
                                         open
                                     },
@@ -307,7 +307,7 @@ impl Frame {
                     let ink = match color {
                         _ if selected => Selected,
                         Lane(c) if active[col] => Running(c),
-                        Accent if active[col] => Running(super::BLUE),
+                        Accent if active[col] => Running(super::ACCENT),
                         _ => color,
                     };
                     self.put(col, y, symbol, ink)?;
@@ -540,7 +540,7 @@ impl Frame {
                 rows.push((
                     match label {
                         _ if values.is_empty() => Muted,
-                        "亮起" => Lane(rgb(145, 76, 169)),
+                        "亮起" => Lane(super::WINDOW),
                         "输入" => Accent,
                         "命中" => Muted,
                         _ => Normal,
@@ -554,7 +554,7 @@ impl Frame {
             rows.push((Muted, " ".into()));
             if lights.len() > 1 {
                 rows.push((
-                    Lane(rgb(145, 76, 169)),
+                    Lane(super::WINDOW),
                     format!(
                         "{} 首次亮起   {} 再次亮起   仅用一次连携",
                         fmt(lights[0]),
@@ -569,7 +569,7 @@ impl Frame {
                         && group.targets.contains(&c.actor.as_str()))
                 {
                     rows.push((
-                        Lane(rgb(145, 76, 169)),
+                        Lane(super::WINDOW),
                         format!("{}   {}", fmt(group.frame), group.text()),
                     ));
                 }
@@ -616,7 +616,7 @@ impl Frame {
             }
             for w in &c.followups {
                 rows.push((
-                    Lane(rgb(0, 124, 113)),
+                    Lane(super::HIT),
                     format!(
                         "{} – {}   可接{}",
                         fmt(w.first),

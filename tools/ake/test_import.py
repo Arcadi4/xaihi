@@ -20,6 +20,20 @@ class ImportTest(unittest.TestCase):
         self.index = dict(schemaVersion=2, revision="r", datasets={"json": {}},
                           tableCfgData={"versions": {k: dict(root=k, files={}) for k in ("v1", "v2")}})
 
+    def test_download_errors_give_an_action_without_raw_worker_output(self):
+        from source import DownloadError, refresh_error
+        for error, offline, label in [
+            (DownloadError(28, "curl: (28) /private"), False, "超时"),
+            (DownloadError(60, "certificate"), False, "安全连接"),
+            (FileNotFoundError(2, "absent", "curl"), False, "安装 curl"),
+            (PermissionError(13, "private"), False, "权限"),
+            (ValueError("stale"), True, "xaihi data refresh"),
+        ]:
+            message = refresh_error(error, offline, None)
+            self.assertIn(label, message)
+            self.assertNotIn("private", message)
+            self.assertNotIn("Errno", message)
+
     def test_default_catalog_does_not_load_a_lab_template(self):
         from import_ake import build
         from source import catalog_profile
